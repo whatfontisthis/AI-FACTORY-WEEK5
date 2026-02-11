@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BRUTAL.SHOES</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://js.tosspayments.com/v2/standard"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      background: #000;
+      color: #fff;
+      overflow-x: hidden;
+    }
+
+    ::selection {
+      background: #fff;
+      color: #000;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #000;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #333;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #555;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(60px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @keyframes slideDown {
+      from { transform: translateY(-30px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    @keyframes scaleIn {
+      from { transform: scale(0.9); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes marquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    @keyframes lineGrow {
+      from { width: 0; }
+      to { width: 100%; }
+    }
+
+    @keyframes revealText {
+      from { clip-path: inset(0 100% 0 0); }
+      to { clip-path: inset(0 0 0 0); }
+    }
+
+    .animate-slide-up {
+      animation: slideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 1s ease forwards;
+    }
+
+    .hover-lift {
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+    }
+    .hover-lift:hover {
+      transform: translateY(-4px);
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useCallback, useEffect, useRef } = React;
+    const API_BASE = '';
+
+    // ========================================
+    // Auth Helpers
+    // ========================================
+    function getToken() { return localStorage.getItem('brutal_token'); }
+    function setToken(token) { localStorage.setItem('brutal_token', token); }
+    function removeToken() { localStorage.removeItem('brutal_token'); }
+    function getStoredUser() {
+      const data = localStorage.getItem('brutal_user');
+      return data ? JSON.parse(data) : null;
+    }
+    function setStoredUser(user) { localStorage.setItem('brutal_user', JSON.stringify(user)); }
+    function removeStoredUser() { localStorage.removeItem('brutal_user'); }
+
+    // ========================================
+    // MARQUEE BANNER
+    // ========================================
+    function MarqueeBanner({ text = "FREE SHIPPING WORLDWIDE — HANDCRAFTED EXCELLENCE — LIMITED EDITION —" }) {
+      return (
+        <div style={{
+          background: '#fff',
+          color: '#000',
+          overflow: 'hidden',
+          whiteSpace: 'nowrap',
+          padding: '10px 0',
+          borderBottom: '1px solid #222',
+        }}>
+          <div style={{
+            display: 'inline-block',
+            animation: 'marquee 20s linear infinite',
+            fontFamily: "'Helvetica Neue', sans-serif",
+            fontSize: '11px',
+            fontWeight: 700,
+            letterSpacing: '4px',
+            textTransform: 'uppercase',
+          }}>
+            {`${text} ${text} ${text} ${text}`}
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // AUTH MODAL
+    // ========================================
+    function AuthModal({ isOpen, onClose, onAuthSuccess }) {
+      const [mode, setMode] = useState('login');
+      const [email, setEmail] = useState('');
+      const [password, setPassword] = useState('');
+      const [name, setName] = useState('');
+      const [error, setError] = useState('');
+      const [loading, setLoading] = useState(false);
+
+      useEffect(() => {
+        setEmail(''); setPassword(''); setName(''); setError('');
+      }, [mode, isOpen]);
+
+      if (!isOpen) return null;
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setError(''); setLoading(true);
+        try {
+          const url = mode === 'login' ? `${API_BASE}/api/login` : `${API_BASE}/api/register`;
+          const body = mode === 'login' ? { email, password } : { email, password, name };
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          const data = await response.json();
+          if (!response.ok) { setError(data.error || '오류가 발생했습니다.'); setLoading(false); return; }
+          setToken(data.token); setStoredUser(data.user);
+          onAuthSuccess(data.user); onClose();
+        } catch (err) { setError('서버에 연결할 수 없습니다.'); }
+        finally { setLoading(false); }
+      };
+
+      const inputStyle = {
+        width: '100%',
+        fontFamily: "'Noto Sans KR', sans-serif",
+        fontWeight: 400,
+        fontSize: '14px',
+        padding: '16px 20px',
+        background: '#111',
+        color: '#fff',
+        border: '1px solid #333',
+        outline: 'none',
+        marginBottom: '16px',
+        borderRadius: '0',
+        transition: 'border-color 0.2s',
+      };
+
+      return (
+        <div onClick={onClose} style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.9)', backdropFilter: 'blur(20px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 9999, animation: 'fadeIn 0.3s ease',
+        }}>
+          <div onClick={e => e.stopPropagation()} style={{
+            background: '#0a0a0a', border: '1px solid #222',
+            width: '100%', maxWidth: '440px', margin: '0 16px',
+            animation: 'slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
+          }}>
+            {/* Header */}
+            <div style={{
+              padding: '32px 32px 0', display: 'flex',
+              justifyContent: 'space-between', alignItems: 'center',
+            }}>
+              <h2 style={{
+                fontFamily: "'Noto Sans KR', sans-serif", fontWeight: 900,
+                fontSize: '24px', color: '#fff', letterSpacing: '-0.5px',
+              }}>
+                {mode === 'login' ? '로그인' : '회원가입'}
+              </h2>
+              <button onClick={onClose} style={{
+                fontSize: '24px', color: '#555', background: 'none',
+                border: 'none', cursor: 'pointer', lineHeight: 1, padding: '4px',
+              }}>
+                &times;
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div style={{ display: 'flex', padding: '24px 32px 0', gap: '0' }}>
+              {['login', 'register'].map(m => (
+                <button key={m} onClick={() => setMode(m)} style={{
+                  flex: 1, fontFamily: "'Helvetica Neue', sans-serif",
+                  fontWeight: 700, fontSize: '12px', letterSpacing: '3px',
+                  padding: '14px', textTransform: 'uppercase',
+                  background: 'transparent', cursor: 'pointer',
+                  color: mode === m ? '#fff' : '#555',
+                  borderBottom: mode === m ? '2px solid #fff' : '2px solid #222',
+                  borderTop: 'none', borderLeft: 'none', borderRight: 'none',
+                  transition: 'all 0.2s',
+                }}>
+                  {m === 'login' ? '로그인' : '회원가입'}
+                </button>
+              ))}
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSubmit} style={{ padding: '28px 32px 32px' }}>
+              {error && (
+                <div style={{
+                  fontFamily: "'Noto Sans KR', sans-serif", fontSize: '13px', fontWeight: 500,
+                  color: '#fff', background: '#1a1a1a', border: '1px solid #333',
+                  padding: '12px 16px', marginBottom: '20px',
+                }}>
+                  {error}
+                </div>
+              )}
+
+              {mode === 'register' && (
+                <div>
+                  <label style={{
+                    fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px', fontWeight: 700,
+                    letterSpacing: '3px', color: '#666', display: 'block', marginBottom: '8px',
+                    textTransform: 'uppercase',
+                  }}>이름</label>
+                  <input type="text" value={name} onChange={e => setName(e.target.value)}
+                    placeholder="홍길동" style={inputStyle}
+                    onFocus={e => e.target.style.borderColor = '#fff'}
+                    onBlur={e => e.target.style.borderColor = '#333'} />
+                </div>
+              )}
+
+              <label style={{
+                fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px', fontWeight: 700,
+                letterSpacing: '3px', color: '#666', display: 'block', marginBottom: '8px',
+                textTransform: 'uppercase',
+              }}>이메일</label>
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                placeholder="user@example.com" required style={inputStyle}
+                onFocus={e => e.target.style.borderColor = '#fff'}
+                onBlur={e => e.target.style.borderColor = '#333'} />
+
+              <label style={{
+                fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px', fontWeight: 700,
+                letterSpacing: '3px', color: '#666', display: 'block', marginBottom: '8px',
+                textTransform: 'uppercase',
+              }}>비밀번호</label>
+              <input type="password" value={password} onChange={e => setPassword(e.target.value)}
+                placeholder={mode === 'register' ? '6자 이상 입력' : '비밀번호 입력'}
+                required style={inputStyle}
+                onFocus={e => e.target.style.borderColor = '#fff'}
+                onBlur={e => e.target.style.borderColor = '#333'} />
+
+              <button type="submit" disabled={loading} style={{
+                width: '100%', fontFamily: "'Noto Sans KR', sans-serif", fontWeight: 900,
+                fontSize: '15px', letterSpacing: '6px', padding: '18px',
+                background: loading ? '#222' : '#fff', color: loading ? '#555' : '#000',
+                border: 'none', cursor: loading ? 'not-allowed' : 'pointer',
+                textTransform: 'uppercase', marginTop: '8px', transition: 'all 0.3s',
+              }}
+              onMouseEnter={e => { if (!loading) { e.currentTarget.style.background = '#ccc'; }}}
+              onMouseLeave={e => { if (!loading) { e.currentTarget.style.background = '#fff'; }}}
+              >
+                {loading ? '처리 중...' : mode === 'login' ? '로그인' : '가입하기'}
+              </button>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // HEADER
+    // ========================================
+    function Header({ user, onLoginClick, onLogout }) {
+      return (
+        <header style={{
+          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 1000,
+          background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(20px)',
+          borderBottom: '1px solid #1a1a1a',
+        }}>
+          <div style={{
+            maxWidth: '1200px', margin: '0 auto', height: '72px',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '0 40px',
+          }}>
+            <h1 style={{
+              fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 900,
+              fontSize: '20px', letterSpacing: '6px', color: '#fff',
+              textTransform: 'uppercase',
+            }}>
+              BRUTAL<span style={{ color: '#555' }}>.</span>SHOES
+            </h1>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+              {user ? (
+                <>
+                  <span style={{
+                    fontFamily: "'Noto Sans KR', sans-serif", fontSize: '13px',
+                    fontWeight: 700, color: '#888',
+                  }}>
+                    {user.name || user.email}
+                  </span>
+                  <button onClick={onLogout} style={{
+                    fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+                    fontWeight: 700, letterSpacing: '3px', padding: '8px 16px',
+                    background: 'transparent', color: '#555', border: '1px solid #333',
+                    cursor: 'pointer', textTransform: 'uppercase', transition: 'all 0.2s',
+                  }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = '#fff'; e.currentTarget.style.color = '#fff'; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = '#333'; e.currentTarget.style.color = '#555'; }}
+                  >
+                    LOGOUT
+                  </button>
+                </>
+              ) : (
+                <button onClick={onLoginClick} style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+                  fontWeight: 700, letterSpacing: '3px', padding: '10px 24px',
+                  background: '#fff', color: '#000', border: 'none',
+                  cursor: 'pointer', textTransform: 'uppercase', transition: 'all 0.2s',
+                }}
+                onMouseEnter={e => { e.currentTarget.style.background = '#ccc'; }}
+                onMouseLeave={e => { e.currentTarget.style.background = '#fff'; }}
+                >
+                  LOGIN
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+      );
+    }
+
+    // ========================================
+    // PRODUCT HERO - Full-screen dramatic hero
+    // ========================================
+    function ProductHero() {
+      const [loaded, setLoaded] = useState(false);
+      useEffect(() => { setTimeout(() => setLoaded(true), 100); }, []);
+
+      return (
+        <div style={{
+          height: '100vh', display: 'flex', flexDirection: 'column',
+          justifyContent: 'center', alignItems: 'center', position: 'relative',
+          overflow: 'hidden', background: '#000',
+        }}>
+          {/* Background giant text */}
+          <div style={{
+            position: 'absolute', top: '50%', left: '50%',
+            transform: 'translate(-50%, -50%)',
+            fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 900,
+            fontSize: 'clamp(120px, 20vw, 300px)', color: '#0a0a0a',
+            letterSpacing: '-0.02em', whiteSpace: 'nowrap',
+            userSelect: 'none', lineHeight: 1,
+          }}>
+            OXFORD
+          </div>
+
+          {/* Shoe visual */}
+          <div style={{
+            opacity: loaded ? 1 : 0,
+            transform: loaded ? 'translateY(0) scale(1)' : 'translateY(40px) scale(0.9)',
+            transition: 'all 1.2s cubic-bezier(0.16, 1, 0.3, 1)',
+            position: 'relative', zIndex: 2,
+          }}>
+            <img src="https://www.louisvuitton.com/images/is/image/lv/BTL01LLV02_PM2_Front%20view.png"
+              alt="Shoe"
+              style={{
+                width: 'clamp(200px, 30vw, 400px)',
+                height: 'auto',
+                filter: 'drop-shadow(0 20px 60px rgba(255,255,255,0.08))',
+                objectFit: 'contain',
+              }}
+            />
+          </div>
+
+          {/* Product name */}
+          <div style={{
+            position: 'relative', zIndex: 2, textAlign: 'center',
+            marginTop: '32px',
+            opacity: loaded ? 1 : 0,
+            transform: loaded ? 'translateY(0)' : 'translateY(30px)',
+            transition: 'all 1s cubic-bezier(0.16, 1, 0.3, 1) 0.3s',
+          }}>
+            <div style={{
+              fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 900,
+              fontSize: 'clamp(36px, 5vw, 64px)', color: '#fff',
+              letterSpacing: '-0.03em', lineHeight: 1.1,
+            }}>
+              CLASSIC OXFORD
+            </div>
+            <div style={{
+              fontFamily: "'Noto Sans KR', sans-serif", fontWeight: 300,
+              fontSize: '16px', color: '#666', marginTop: '16px',
+              letterSpacing: '8px', textTransform: 'uppercase',
+            }}>
+              Handcrafted Since 1924
+            </div>
+          </div>
+
+          {/* Price tag */}
+          <div style={{
+            position: 'relative', zIndex: 2, marginTop: '40px',
+            opacity: loaded ? 1 : 0,
+            transform: loaded ? 'translateY(0)' : 'translateY(20px)',
+            transition: 'all 1s cubic-bezier(0.16, 1, 0.3, 1) 0.6s',
+          }}>
+            <span style={{
+              fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 300,
+              fontSize: 'clamp(28px, 4vw, 48px)', color: '#fff',
+              letterSpacing: '-0.02em',
+            }}>
+              <span style={{ fontSize: '0.5em', color: '#555', verticalAlign: 'super' }}>KRW</span>
+              {' '}2,560,000
+            </span>
+          </div>
+
+          {/* Scroll indicator */}
+          <div style={{
+            position: 'absolute', bottom: '40px', left: '50%',
+            transform: 'translateX(-50%)', zIndex: 2, textAlign: 'center',
+            opacity: loaded ? 1 : 0,
+            transition: 'opacity 1s ease 1.2s',
+          }}>
+            <div style={{
+              fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+              fontWeight: 700, letterSpacing: '4px', color: '#444',
+              textTransform: 'uppercase', marginBottom: '12px',
+            }}>
+              Scroll
+            </div>
+            <div style={{
+              width: '1px', height: '40px', background: 'linear-gradient(to bottom, #444, transparent)',
+              margin: '0 auto', animation: 'pulse 2s ease infinite',
+            }} />
+          </div>
+
+          {/* Corner decorations */}
+          <div style={{
+            position: 'absolute', top: '100px', left: '40px',
+            fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+            fontWeight: 700, letterSpacing: '3px', color: '#333',
+            writingMode: 'vertical-rl', textTransform: 'uppercase',
+          }}>
+            EST. 1924
+          </div>
+          <div style={{
+            position: 'absolute', top: '100px', right: '40px',
+            fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+            fontWeight: 700, letterSpacing: '3px', color: '#333',
+            writingMode: 'vertical-rl', textTransform: 'uppercase',
+          }}>
+            NO.05 / LIMITED
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // FEATURES STRIP
+    // ========================================
+    function FeaturesStrip() {
+      const features = [
+        { label: 'MATERIAL', value: '최상급 송아지 가죽' },
+        { label: 'CONSTRUCTION', value: '구드이어 웰트' },
+        { label: 'SOLE', value: '오크 바크 레더 솔' },
+        { label: 'ORIGIN', value: 'Handmade in Korea' },
+      ];
+      return (
+        <div style={{
+          borderTop: '1px solid #1a1a1a', borderBottom: '1px solid #1a1a1a',
+          background: '#000',
+        }}>
+          <div style={{
+            maxWidth: '1200px', margin: '0 auto',
+            display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)',
+          }}>
+            {features.map((f, i) => (
+              <div key={i} style={{
+                padding: '32px 24px', textAlign: 'center',
+                borderRight: i < 3 ? '1px solid #1a1a1a' : 'none',
+              }}>
+                <div style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontSize: '9px',
+                  fontWeight: 700, letterSpacing: '4px', color: '#444',
+                  marginBottom: '8px', textTransform: 'uppercase',
+                }}>{f.label}</div>
+                <div style={{
+                  fontFamily: "'Noto Sans KR', sans-serif", fontSize: '13px',
+                  fontWeight: 700, color: '#aaa',
+                }}>{f.value}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // PRODUCT DETAILS
+    // ========================================
+    function ProductDetails({ user, onLoginClick, onCheckout }) {
+      const sizes = [250, 260, 270, 280, 290];
+      const [selectedSize, setSelectedSize] = useState(270);
+      const [hoverBuy, setHoverBuy] = useState(false);
+      const sectionRef = useRef(null);
+      const [visible, setVisible] = useState(false);
+
+      useEffect(() => {
+        const observer = new IntersectionObserver(
+          ([entry]) => { if (entry.isIntersecting) setVisible(true); },
+          { threshold: 0.2 }
+        );
+        if (sectionRef.current) observer.observe(sectionRef.current);
+        return () => observer.disconnect();
+      }, []);
+
+      const handleBuy = useCallback(() => {
+        if (!user) { onLoginClick(); return; }
+        onCheckout(selectedSize);
+      }, [user, onLoginClick, selectedSize, onCheckout]);
+
+      return (
+        <div ref={sectionRef} style={{
+          maxWidth: '1200px', margin: '0 auto', padding: '120px 40px',
+          opacity: visible ? 1 : 0,
+          transform: visible ? 'translateY(0)' : 'translateY(60px)',
+          transition: 'all 1s cubic-bezier(0.16, 1, 0.3, 1)',
+        }}>
+          {/* Section label */}
+          <div style={{
+            fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+            fontWeight: 700, letterSpacing: '6px', color: '#333',
+            textTransform: 'uppercase', marginBottom: '48px',
+            display: 'flex', alignItems: 'center', gap: '20px',
+          }}>
+            <span>PURCHASE</span>
+            <div style={{ flex: 1, height: '1px', background: '#222' }} />
+            <span>01</span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '80px', alignItems: 'start' }}>
+            {/* Left: Description */}
+            <div>
+              <h2 style={{
+                fontFamily: "'Noto Sans KR', sans-serif", fontWeight: 900,
+                fontSize: '42px', letterSpacing: '-2px', lineHeight: 1.2,
+                color: '#fff', marginBottom: '24px',
+              }}>
+                클래식 옥스포드
+              </h2>
+              <p style={{
+                fontFamily: "'Noto Sans KR', sans-serif", fontSize: '15px',
+                lineHeight: 2, color: '#666', marginBottom: '40px',
+                fontWeight: 300,
+              }}>
+                최상급 송아지 가죽으로 제작된 전통 캡토 옥스포드.
+                100년 전통의 구드이어 웰트 공법으로 한 땀 한 땀 수제 봉제하였습니다.
+                시간이 지날수록 깊어지는 가죽의 풍미를 경험하세요.
+              </p>
+
+              {/* Details list */}
+              {[
+                ['소재', '풀그레인 카프스킨'],
+                ['안감', '베지터블 태닝 레더'],
+                ['바닥', '오크 바크 레더 솔'],
+                ['공법', 'Goodyear Welted'],
+              ].map(([k, v], i) => (
+                <div key={i} style={{
+                  display: 'flex', justifyContent: 'space-between',
+                  padding: '16px 0',
+                  borderBottom: '1px solid #1a1a1a',
+                }}>
+                  <span style={{
+                    fontFamily: "'Helvetica Neue', sans-serif", fontSize: '11px',
+                    fontWeight: 700, letterSpacing: '3px', color: '#444',
+                    textTransform: 'uppercase',
+                  }}>{k}</span>
+                  <span style={{
+                    fontFamily: "'Noto Sans KR', sans-serif", fontSize: '13px',
+                    fontWeight: 400, color: '#999',
+                  }}>{v}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Right: Size + Buy */}
+            <div style={{
+              background: '#0a0a0a', border: '1px solid #1a1a1a',
+              padding: '48px',
+            }}>
+              {/* Price */}
+              <div style={{ marginBottom: '48px' }}>
+                <div style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontSize: '9px',
+                  fontWeight: 700, letterSpacing: '4px', color: '#444',
+                  textTransform: 'uppercase', marginBottom: '12px',
+                }}>PRICE</div>
+                <span style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 300,
+                  fontSize: '42px', color: '#fff', letterSpacing: '-2px',
+                }}>
+                  <span style={{ fontSize: '18px', color: '#555' }}>&#8361;</span>2,560,000
+                </span>
+              </div>
+
+              {/* Size */}
+              <div style={{ marginBottom: '48px' }}>
+                <div style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontSize: '9px',
+                  fontWeight: 700, letterSpacing: '4px', color: '#444',
+                  textTransform: 'uppercase', marginBottom: '16px',
+                }}>SIZE (MM)</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px' }}>
+                  {sizes.map(size => {
+                    const sel = selectedSize === size;
+                    return (
+                      <button key={size} onClick={() => setSelectedSize(size)} style={{
+                        fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 700,
+                        fontSize: '14px', padding: '16px 0',
+                        background: sel ? '#fff' : 'transparent',
+                        color: sel ? '#000' : '#666',
+                        border: sel ? '1px solid #fff' : '1px solid #333',
+                        cursor: 'pointer', transition: 'all 0.2s',
+                      }}
+                      onMouseEnter={e => { if (!sel) { e.currentTarget.style.borderColor = '#888'; e.currentTarget.style.color = '#fff'; }}}
+                      onMouseLeave={e => { if (!sel) { e.currentTarget.style.borderColor = '#333'; e.currentTarget.style.color = '#666'; }}}
+                      >
+                        {size}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Buy button */}
+              <button
+                onClick={handleBuy}
+                onMouseEnter={() => setHoverBuy(true)}
+                onMouseLeave={() => setHoverBuy(false)}
+                style={{
+                  width: '100%', fontFamily: "'Noto Sans KR', sans-serif",
+                  fontWeight: 900, fontSize: '16px', letterSpacing: '8px',
+                  padding: '22px', textTransform: 'uppercase',
+                  background: hoverBuy ? '#fff' : '#fff',
+                  color: '#000', border: 'none', cursor: 'pointer',
+                  transition: 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
+                  transform: hoverBuy ? 'scale(1.02)' : 'scale(1)',
+                  position: 'relative', overflow: 'hidden',
+                }}
+              >
+                <span style={{ position: 'relative', zIndex: 1 }}>
+                  {user ? '구매하기' : '로그인 후 구매'}
+                </span>
+              </button>
+
+              {/* Subtext */}
+              <div style={{
+                marginTop: '20px', textAlign: 'center',
+                fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+                fontWeight: 700, letterSpacing: '3px', color: '#333',
+                textTransform: 'uppercase',
+              }}>
+                Free shipping &middot; Easy returns
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // FOOTER
+    // ========================================
+    function Footer() {
+      return (
+        <footer style={{ borderTop: '1px solid #1a1a1a' }}>
+          <div style={{
+            maxWidth: '1200px', margin: '0 auto', padding: '48px 40px',
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            flexWrap: 'wrap', gap: '16px',
+          }}>
+            <span style={{
+              fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+              fontWeight: 700, letterSpacing: '4px', color: '#333',
+              textTransform: 'uppercase',
+            }}>
+              &copy; 2024 BRUTAL.SHOES
+            </span>
+            <span style={{
+              fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+              fontWeight: 700, letterSpacing: '4px', color: '#333',
+              textTransform: 'uppercase',
+            }}>
+              NO COMPROMISE
+            </span>
+          </div>
+        </footer>
+      );
+    }
+
+    // ========================================
+    // CHECKOUT PAGE
+    // ========================================
+    function CheckoutPage({ user, selectedSize, onBack }) {
+      const widgetsRef = useRef(null);
+      const isRenderedRef = useRef(false);
+      const [loading, setLoading] = useState(true);
+      const [error, setError] = useState('');
+      const [paymentLoading, setPaymentLoading] = useState(false);
+      const amount = 2560000;
+
+      useEffect(() => {
+        let cancelled = false;
+        async function initPayment() {
+          try {
+            const keyRes = await fetch(`${API_BASE}/api/payment/client-key`);
+            const keyData = await keyRes.json();
+            if (cancelled) return;
+            const tossPayments = TossPayments(keyData.clientKey);
+            const widgets = tossPayments.widgets({ customerKey: `customer_${user.id}` });
+            widgetsRef.current = widgets;
+            await widgets.setAmount({ currency: 'KRW', value: amount });
+            if (cancelled) return;
+            if (!isRenderedRef.current) {
+              await widgets.renderPaymentMethods({ selector: '#payment-method', variantKey: 'DEFAULT' });
+              await widgets.renderAgreement({ selector: '#agreement', variantKey: 'AGREEMENT' });
+              isRenderedRef.current = true;
+            }
+            setLoading(false);
+          } catch (err) {
+            console.error('Payment widget init error:', err);
+            if (!cancelled) { setError('결제 위젯을 불러오는 데 실패했습니다.'); setLoading(false); }
+          }
+        }
+        initPayment();
+        return () => { cancelled = true; };
+      }, [user.id]);
+
+      const handlePayment = async () => {
+        if (!widgetsRef.current || paymentLoading) return;
+        setPaymentLoading(true); setError('');
+        try {
+          const token = getToken();
+          const orderRes = await fetch(`${API_BASE}/api/orders`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({ orderName: `클래식 옥스포드 (${selectedSize}mm)`, amount, size: selectedSize }),
+          });
+          const orderData = await orderRes.json();
+          if (!orderRes.ok) { setError(orderData.error || '주문 생성에 실패했습니다.'); setPaymentLoading(false); return; }
+          const createdOrderId = orderData.order.order_id;
+          const baseUrl = window.location.origin + window.location.pathname;
+          await widgetsRef.current.requestPayment({
+            orderId: createdOrderId, orderName: `클래식 옥스포드 (${selectedSize}mm)`,
+            successUrl: `${baseUrl}?page=success`, failUrl: `${baseUrl}?page=fail`,
+            customerEmail: user.email, customerName: user.name || user.email,
+          });
+        } catch (err) {
+          if (err.code !== 'USER_CANCEL') {
+            setError(err.message || '결제 요청 중 오류가 발생했습니다.');
+          }
+          setPaymentLoading(false);
+        }
+      };
+
+      return (
+        <div style={{
+          maxWidth: '700px', margin: '0 auto', padding: '120px 24px 80px',
+          animation: 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1)',
+        }}>
+          <button onClick={onBack} style={{
+            fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 700,
+            fontSize: '12px', letterSpacing: '3px', padding: '10px 0',
+            background: 'transparent', color: '#555', border: 'none',
+            cursor: 'pointer', marginBottom: '32px', textTransform: 'uppercase',
+            transition: 'color 0.2s',
+          }}
+          onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+          onMouseLeave={e => e.currentTarget.style.color = '#555'}
+          >
+            &larr; BACK
+          </button>
+
+          <div style={{ border: '1px solid #1a1a1a', background: '#0a0a0a' }}>
+            {/* Header */}
+            <div style={{
+              padding: '32px', borderBottom: '1px solid #1a1a1a',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            }}>
+              <div>
+                <div style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontSize: '9px', fontWeight: 700,
+                  letterSpacing: '4px', color: '#444', textTransform: 'uppercase', marginBottom: '8px',
+                }}>CHECKOUT</div>
+                <h2 style={{
+                  fontFamily: "'Noto Sans KR', sans-serif", fontWeight: 900,
+                  fontSize: '22px', color: '#fff', letterSpacing: '-0.5px',
+                }}>결제하기</h2>
+              </div>
+              <span style={{
+                fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 300,
+                fontSize: '28px', color: '#fff', letterSpacing: '-1px',
+              }}>
+                <span style={{ fontSize: '14px', color: '#555' }}>&#8361;</span>{amount.toLocaleString()}
+              </span>
+            </div>
+
+            {/* Order summary */}
+            <div style={{ padding: '24px 32px', borderBottom: '1px solid #1a1a1a' }}>
+              <div style={{
+                fontFamily: "'Noto Sans KR', sans-serif", fontSize: '14px',
+                fontWeight: 700, color: '#aaa',
+              }}>
+                클래식 옥스포드 ({selectedSize}mm)
+              </div>
+            </div>
+
+            {/* Payment widget */}
+            <div style={{ padding: '32px', borderBottom: '1px solid #1a1a1a' }}>
+              {loading && (
+                <div style={{
+                  fontFamily: "'Noto Sans KR', sans-serif", fontSize: '14px',
+                  color: '#555', padding: '40px', textAlign: 'center',
+                }}>결제 위젯을 불러오는 중...</div>
+              )}
+              <div id="payment-method"></div>
+            </div>
+
+            {/* Agreement */}
+            <div style={{ padding: '32px', borderBottom: '1px solid #1a1a1a' }}>
+              <div id="agreement"></div>
+            </div>
+
+            {error && (
+              <div style={{
+                margin: '24px 32px 0', fontFamily: "'Noto Sans KR', sans-serif",
+                fontSize: '13px', fontWeight: 500, color: '#fff',
+                background: '#1a1a1a', border: '1px solid #333',
+                padding: '14px 18px',
+              }}>{error}</div>
+            )}
+
+            {/* Pay button */}
+            <div style={{ padding: '32px' }}>
+              <button onClick={handlePayment} disabled={loading || paymentLoading}
+                style={{
+                  width: '100%', fontFamily: "'Noto Sans KR', sans-serif",
+                  fontWeight: 900, fontSize: '16px', letterSpacing: '8px',
+                  padding: '22px', textTransform: 'uppercase',
+                  background: (loading || paymentLoading) ? '#222' : '#fff',
+                  color: (loading || paymentLoading) ? '#555' : '#000',
+                  border: 'none', cursor: (loading || paymentLoading) ? 'not-allowed' : 'pointer',
+                  transition: 'all 0.3s',
+                }}
+                onMouseEnter={e => { if (!loading && !paymentLoading) e.currentTarget.style.background = '#ccc'; }}
+                onMouseLeave={e => { if (!loading && !paymentLoading) e.currentTarget.style.background = '#fff'; }}
+              >
+                {paymentLoading ? '결제 진행 중...' : loading ? '로딩 중...' : `${amount.toLocaleString()}원 결제하기`}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // SUCCESS PAGE
+    // ========================================
+    function SuccessPage({ onGoHome }) {
+      const [payment, setPayment] = useState(null);
+      const [error, setError] = useState('');
+      const [loading, setLoading] = useState(true);
+      const confirmedRef = useRef(false);
+
+      useEffect(() => {
+        if (confirmedRef.current) return;
+        confirmedRef.current = true;
+        async function confirmPayment() {
+          try {
+            const params = new URLSearchParams(window.location.search);
+            const paymentKey = params.get('paymentKey');
+            const orderId = params.get('orderId');
+            const amount = params.get('amount');
+            if (!paymentKey || !orderId || !amount) { setError('결제 정보가 올바르지 않습니다.'); setLoading(false); return; }
+            const response = await fetch(`${API_BASE}/api/payments/confirm`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ paymentKey, orderId, amount: Number(amount) }),
+            });
+            const data = await response.json();
+            if (!response.ok) { setError(data.error || '결제 승인에 실패했습니다.'); }
+            else { setPayment(data.payment); }
+          } catch (err) { setError('결제 승인 요청 중 오류가 발생했습니다.'); }
+          finally { setLoading(false); }
+        }
+        confirmPayment();
+      }, []);
+
+      return (
+        <div style={{
+          maxWidth: '700px', margin: '0 auto', padding: '120px 24px 80px',
+          animation: 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1)',
+        }}>
+          <div style={{ border: '1px solid #1a1a1a', background: '#0a0a0a' }}>
+            {/* Status header */}
+            <div style={{
+              padding: '64px 32px', textAlign: 'center',
+              borderBottom: '1px solid #1a1a1a',
+              background: loading ? '#0a0a0a' : error ? '#0a0a0a' : '#0a0a0a',
+            }}>
+              <div style={{
+                fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 900,
+                fontSize: '48px', color: '#fff', marginBottom: '8px',
+              }}>
+                {loading ? '...' : error ? 'X' : 'OK'}
+              </div>
+              <h2 style={{
+                fontFamily: "'Noto Sans KR', sans-serif", fontWeight: 900,
+                fontSize: '28px', color: '#fff', letterSpacing: '-1px', marginBottom: '12px',
+              }}>
+                {loading ? '결제 승인 중' : error ? '결제 실패' : '결제 완료'}
+              </h2>
+              <span style={{
+                fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+                fontWeight: 700, letterSpacing: '4px', color: '#444',
+                textTransform: 'uppercase',
+              }}>
+                {loading ? 'CONFIRMING PAYMENT' : error ? 'PAYMENT FAILED' : 'PAYMENT CONFIRMED'}
+              </span>
+            </div>
+
+            <div style={{ padding: '32px' }}>
+              {loading && (
+                <div style={{
+                  fontFamily: "'Noto Sans KR', sans-serif", fontSize: '14px',
+                  color: '#555', textAlign: 'center', padding: '20px',
+                }}>토스페이먼츠에서 결제를 승인하는 중입니다...</div>
+              )}
+
+              {error && (
+                <div style={{
+                  fontFamily: "'Noto Sans KR', sans-serif", fontSize: '13px',
+                  fontWeight: 500, color: '#fff', background: '#111',
+                  border: '1px solid #333', padding: '16px', marginBottom: '24px',
+                }}>{error}</div>
+              )}
+
+              {payment && (
+                <div>
+                  {[
+                    { label: '주문번호', value: payment.orderId },
+                    { label: '상품명', value: payment.orderName },
+                    { label: '결제 수단', value: payment.method },
+                    { label: '결제 금액', value: `${Number(payment.totalAmount).toLocaleString()}원` },
+                    { label: '결제 상태', value: payment.status === 'DONE' ? '승인 완료' : payment.status },
+                    { label: '승인 일시', value: payment.approvedAt ? new Date(payment.approvedAt).toLocaleString('ko-KR') : '-' },
+                  ].map((item, i) => (
+                    <div key={i} style={{
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                      padding: '16px 0', borderBottom: '1px solid #1a1a1a',
+                    }}>
+                      <span style={{
+                        fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+                        fontWeight: 700, letterSpacing: '3px', color: '#444', textTransform: 'uppercase',
+                      }}>{item.label}</span>
+                      <span style={{
+                        fontFamily: "'Noto Sans KR', sans-serif", fontSize: '13px',
+                        fontWeight: 700, color: '#ccc',
+                      }}>{item.value}</span>
+                    </div>
+                  ))}
+
+                  {payment.receipt && (
+                    <div style={{ marginTop: '24px', textAlign: 'center' }}>
+                      <a href={payment.receipt} target="_blank" rel="noopener noreferrer" style={{
+                        fontFamily: "'Helvetica Neue', sans-serif", fontSize: '11px',
+                        fontWeight: 700, letterSpacing: '3px', color: '#888',
+                        textDecoration: 'underline', textUnderlineOffset: '4px',
+                        textTransform: 'uppercase',
+                      }}>영수증 보기</a>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button onClick={onGoHome} style={{
+                width: '100%', fontFamily: "'Noto Sans KR', sans-serif",
+                fontWeight: 900, fontSize: '15px', letterSpacing: '6px',
+                padding: '20px', background: '#fff', color: '#000',
+                border: 'none', cursor: 'pointer', textTransform: 'uppercase',
+                marginTop: '32px', transition: 'all 0.3s',
+              }}
+              onMouseEnter={e => e.currentTarget.style.background = '#ccc'}
+              onMouseLeave={e => e.currentTarget.style.background = '#fff'}
+              >
+                홈으로 돌아가기
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // FAIL PAGE
+    // ========================================
+    function FailPage({ onGoHome }) {
+      const params = new URLSearchParams(window.location.search);
+      const errorCode = params.get('code') || 'UNKNOWN';
+      const errorMessage = params.get('message') || '결제에 실패했습니다.';
+
+      return (
+        <div style={{
+          maxWidth: '700px', margin: '0 auto', padding: '120px 24px 80px',
+          animation: 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1)',
+        }}>
+          <div style={{ border: '1px solid #1a1a1a', background: '#0a0a0a' }}>
+            <div style={{
+              padding: '64px 32px', textAlign: 'center', borderBottom: '1px solid #1a1a1a',
+            }}>
+              <div style={{
+                fontFamily: "'Helvetica Neue', sans-serif", fontWeight: 900,
+                fontSize: '48px', color: '#fff', marginBottom: '8px',
+              }}>X</div>
+              <h2 style={{
+                fontFamily: "'Noto Sans KR', sans-serif", fontWeight: 900,
+                fontSize: '28px', color: '#fff', letterSpacing: '-1px', marginBottom: '12px',
+              }}>결제 실패</h2>
+              <span style={{
+                fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+                fontWeight: 700, letterSpacing: '4px', color: '#444', textTransform: 'uppercase',
+              }}>PAYMENT FAILED</span>
+            </div>
+
+            <div style={{ padding: '32px' }}>
+              <div style={{
+                background: '#111', border: '1px solid #222', padding: '24px', marginBottom: '24px',
+              }}>
+                <div style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+                  fontWeight: 700, letterSpacing: '3px', color: '#444', marginBottom: '8px',
+                }}>ERROR CODE</div>
+                <div style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontSize: '14px',
+                  fontWeight: 900, color: '#fff', marginBottom: '20px',
+                }}>{errorCode}</div>
+                <div style={{
+                  fontFamily: "'Helvetica Neue', sans-serif", fontSize: '10px',
+                  fontWeight: 700, letterSpacing: '3px', color: '#444', marginBottom: '8px',
+                }}>ERROR MESSAGE</div>
+                <div style={{
+                  fontFamily: "'Noto Sans KR', sans-serif", fontSize: '14px',
+                  fontWeight: 400, color: '#999',
+                }}>{decodeURIComponent(errorMessage)}</div>
+              </div>
+
+              <button onClick={onGoHome} style={{
+                width: '100%', fontFamily: "'Noto Sans KR', sans-serif",
+                fontWeight: 900, fontSize: '15px', letterSpacing: '6px',
+                padding: '20px', background: '#fff', color: '#000',
+                border: 'none', cursor: 'pointer', textTransform: 'uppercase',
+                transition: 'all 0.3s',
+              }}
+              onMouseEnter={e => e.currentTarget.style.background = '#ccc'}
+              onMouseLeave={e => e.currentTarget.style.background = '#fff'}
+              >
+                홈으로 돌아가기
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // APP
+    // ========================================
+    function getPageFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('page') || 'home';
+    }
+
+    function App() {
+      const [user, setUser] = useState(null);
+      const [showAuthModal, setShowAuthModal] = useState(false);
+      const [authChecked, setAuthChecked] = useState(false);
+      const [page, setPage] = useState(getPageFromUrl);
+      const [checkoutSize, setCheckoutSize] = useState(270);
+
+      useEffect(() => {
+        const handlePopState = () => setPage(getPageFromUrl());
+        window.addEventListener('popstate', handlePopState);
+        return () => window.removeEventListener('popstate', handlePopState);
+      }, []);
+
+      const navigateTo = useCallback((newPage, extraParams = {}) => {
+        const params = new URLSearchParams();
+        if (newPage !== 'home') params.set('page', newPage);
+        Object.keys(extraParams).forEach(key => params.set(key, extraParams[key]));
+        const search = params.toString();
+        const url = window.location.pathname + (search ? `?${search}` : '');
+        window.history.pushState({}, '', url);
+        setPage(newPage);
+      }, []);
+
+      const goHome = useCallback(() => {
+        window.history.pushState({}, '', window.location.pathname);
+        setPage('home');
+      }, []);
+
+      useEffect(() => {
+        async function checkAuth() {
+          const token = getToken();
+          if (!token) { setAuthChecked(true); return; }
+          try {
+            const response = await fetch(`${API_BASE}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
+            if (response.ok) { const data = await response.json(); setUser(data.user); setStoredUser(data.user); }
+            else { removeToken(); removeStoredUser(); }
+          } catch (err) {
+            const storedUser = getStoredUser();
+            if (storedUser) setUser(storedUser);
+          }
+          setAuthChecked(true);
+        }
+        checkAuth();
+      }, []);
+
+      const handleAuthSuccess = (userData) => setUser(userData);
+
+      const handleLogout = async () => {
+        try { await fetch(`${API_BASE}/api/logout`, { method: 'POST' }); } catch (err) {}
+        removeToken(); removeStoredUser(); setUser(null); goHome();
+      };
+
+      const handleCheckout = useCallback((size) => {
+        setCheckoutSize(size); navigateTo('checkout');
+      }, [navigateTo]);
+
+      const renderPage = () => {
+        switch (page) {
+          case 'checkout':
+            if (!user) { goHome(); return null; }
+            return <CheckoutPage user={user} selectedSize={checkoutSize} onBack={goHome} />;
+          case 'success':
+            return <SuccessPage onGoHome={goHome} />;
+          case 'fail':
+            return <FailPage onGoHome={goHome} />;
+          default:
+            return (
+              <>
+                <ProductHero />
+                <MarqueeBanner />
+                <FeaturesStrip />
+                <ProductDetails user={user} onLoginClick={() => setShowAuthModal(true)} onCheckout={handleCheckout} />
+              </>
+            );
+        }
+      };
+
+      return (
+        <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#000' }}>
+          <Header user={user} onLoginClick={() => setShowAuthModal(true)} onLogout={handleLogout} />
+          <main style={{ flex: 1 }}>{renderPage()}</main>
+          <Footer />
+          <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} onAuthSuccess={handleAuthSuccess} />
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

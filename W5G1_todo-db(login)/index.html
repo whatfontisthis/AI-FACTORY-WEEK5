@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Todo App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.3s ease-out forwards;
+    }
+    .animate-slide-down {
+      animation: slideDown 0.3s ease-out forwards;
+    }
+    .animate-spin-slow {
+      animation: spin 0.8s linear infinite;
+    }
+    .todo-item {
+      transition: all 0.2s ease;
+    }
+    .todo-item:hover {
+      transform: translateX(4px);
+    }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div id="root"></div>
+  <script type="text/babel">
+    // ========================================
+    // React Hooks Destructuring
+    // ========================================
+    const { useState, useEffect, useCallback, useMemo, createContext, useContext } = React;
+
+    // ========================================
+    // API Configuration
+    // ========================================
+    const API_BASE_URL = '/api';
+
+    // ========================================
+    // Auth Context
+    // ========================================
+    const AuthContext = createContext(null);
+
+    function AuthProvider({ children }) {
+      const [token, setToken] = useState(() => localStorage.getItem('token'));
+      const [user, setUser] = useState(() => {
+        const saved = localStorage.getItem('user');
+        return saved ? JSON.parse(saved) : null;
+      });
+
+      const login = useCallback((newToken, newUser) => {
+        localStorage.setItem('token', newToken);
+        localStorage.setItem('user', JSON.stringify(newUser));
+        setToken(newToken);
+        setUser(newUser);
+      }, []);
+
+      const logout = useCallback(() => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        setToken(null);
+        setUser(null);
+      }, []);
+
+      const value = useMemo(() => ({
+        token, user, login, logout, isAuthenticated: !!token
+      }), [token, user, login, logout]);
+
+      return (
+        <AuthContext.Provider value={value}>
+          {children}
+        </AuthContext.Provider>
+      );
+    }
+
+    function useAuth() {
+      const ctx = useContext(AuthContext);
+      if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+      return ctx;
+    }
+
+    // ========================================
+    // API Helper
+    // ========================================
+    function useApi() {
+      const { token, logout } = useAuth();
+
+      const request = useCallback(async (endpoint, options = {}) => {
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+          ...options,
+          headers: { ...headers, ...options.headers },
+        });
+
+        if (res.status === 401) {
+          logout();
+          throw new Error('Session expired. Please log in again.');
+        }
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.message || data.error || 'Something went wrong');
+        }
+
+        return data;
+      }, [token, logout]);
+
+      return { request };
+    }
+
+    // ========================================
+    // Design System Components
+    // ========================================
+    function Button({ children, variant = 'primary', size = 'md', disabled = false, loading = false, onClick, className = '', type = 'button' }) {
+      const baseClasses = 'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+
+      const variants = {
+        primary: 'bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500 shadow-sm hover:shadow-md',
+        secondary: 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-indigo-500',
+        danger: 'bg-red-50 text-red-600 hover:bg-red-100 focus:ring-red-500',
+        ghost: 'text-gray-500 hover:text-gray-700 hover:bg-gray-100 focus:ring-gray-500',
+      };
+
+      const sizes = {
+        sm: 'px-3 py-1.5 text-sm',
+        md: 'px-4 py-2 text-sm',
+        lg: 'px-6 py-3 text-base',
+      };
+
+      return (
+        <button
+          type={type}
+          disabled={disabled || loading}
+          onClick={onClick}
+          className={`${baseClasses} ${variants[variant]} ${sizes[size]} ${className}`}
+        >
+          {loading && (
+            <svg className="animate-spin-slow -ml-1 mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+          )}
+          {children}
+        </button>
+      );
+    }
+
+    function Input({ label, type = 'text', value, onChange, placeholder, error, disabled = false, className = '', id }) {
+      const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
+      return (
+        <div className={`space-y-1 ${className}`}>
+          {label && (
+            <label htmlFor={inputId} className="block text-sm font-medium text-gray-700">
+              {label}
+            </label>
+          )}
+          <input
+            id={inputId}
+            type={type}
+            value={value}
+            onChange={onChange}
+            placeholder={placeholder}
+            disabled={disabled}
+            className={`block w-full rounded-lg border px-4 py-2.5 text-sm transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 disabled:bg-gray-100 disabled:cursor-not-allowed ${
+              error
+                ? 'border-red-300 focus:border-red-500 focus:ring-red-200'
+                : 'border-gray-300 focus:border-indigo-500 focus:ring-indigo-200'
+            }`}
+          />
+          {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+        </div>
+      );
+    }
+
+    function Card({ children, className = '' }) {
+      return (
+        <div className={`bg-white rounded-xl shadow-sm border border-gray-100 ${className}`}>
+          {children}
+        </div>
+      );
+    }
+
+    function Alert({ type = 'error', message, onDismiss }) {
+      if (!message) return null;
+
+      const styles = {
+        error: 'bg-red-50 text-red-800 border-red-200',
+        success: 'bg-green-50 text-green-800 border-green-200',
+        info: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      };
+
+      return (
+        <div className={`rounded-lg border px-4 py-3 text-sm flex items-center justify-between animate-slide-down ${styles[type]}`}>
+          <span>{message}</span>
+          {onDismiss && (
+            <button onClick={onDismiss} className="ml-3 opacity-60 hover:opacity-100 transition-opacity" aria-label="Dismiss">
+              <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+              </svg>
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    function Spinner({ size = 'md' }) {
+      const sizes = { sm: 'h-4 w-4', md: 'h-8 w-8', lg: 'h-12 w-12' };
+      return (
+        <div className="flex justify-center py-8">
+          <svg className={`animate-spin-slow ${sizes[size]} text-indigo-600`} fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+          </svg>
+        </div>
+      );
+    }
+
+    function Checkbox({ checked, onChange, className = '' }) {
+      return (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={checked}
+          onClick={onChange}
+          className={`flex-shrink-0 h-5 w-5 rounded border-2 transition-all duration-200 flex items-center justify-center cursor-pointer ${
+            checked
+              ? 'bg-indigo-600 border-indigo-600'
+              : 'border-gray-300 hover:border-indigo-400'
+          } ${className}`}
+        >
+          {checked && (
+            <svg className="h-3 w-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          )}
+        </button>
+      );
+    }
+
+    // ========================================
+    // Auth Page Component
+    // ========================================
+    function AuthPage() {
+      const [mode, setMode] = useState('login');
+      const [email, setEmail] = useState('');
+      const [password, setPassword] = useState('');
+      const [error, setError] = useState('');
+      const [loading, setLoading] = useState(false);
+      const { login } = useAuth();
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setError('');
+
+        if (!email.trim() || !password.trim()) {
+          setError('Please fill in all fields.');
+          return;
+        }
+
+        setLoading(true);
+        try {
+          const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
+          const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email.trim(), password }),
+          });
+
+          const data = await res.json();
+
+          if (!res.ok) {
+            throw new Error(data.message || data.error || 'Authentication failed');
+          }
+
+          login(data.token, data.user);
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const toggleMode = () => {
+        setMode(mode === 'login' ? 'register' : 'login');
+        setError('');
+      };
+
+      return (
+        <div className="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-indigo-50 via-white to-purple-50">
+          <div className="w-full max-w-md animate-fade-in">
+            {/* Logo / Header */}
+            <div className="text-center mb-8">
+              <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-600 shadow-lg shadow-indigo-200 mb-4">
+                <svg className="w-8 h-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                </svg>
+              </div>
+              <h1 className="text-2xl font-bold text-gray-900">Todo App</h1>
+              <p className="text-gray-500 mt-1">Organize your tasks efficiently</p>
+            </div>
+
+            <Card className="p-8">
+              <h2 className="text-xl font-semibold text-gray-900 mb-6">
+                {mode === 'login' ? 'Welcome back' : 'Create an account'}
+              </h2>
+
+              {error && (
+                <div className="mb-4">
+                  <Alert type="error" message={error} onDismiss={() => setError('')} />
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <Input
+                  label="Email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  disabled={loading}
+                />
+                <Input
+                  label="Password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  disabled={loading}
+                />
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  loading={loading}
+                  className="w-full mt-2"
+                >
+                  {mode === 'login' ? 'Sign In' : 'Create Account'}
+                </Button>
+              </form>
+
+              <div className="mt-6 text-center">
+                <p className="text-sm text-gray-500">
+                  {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}
+                  <button
+                    onClick={toggleMode}
+                    className="ml-1 font-medium text-indigo-600 hover:text-indigo-500 transition-colors cursor-pointer"
+                  >
+                    {mode === 'login' ? 'Sign up' : 'Sign in'}
+                  </button>
+                </p>
+              </div>
+            </Card>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // Todo Item Component
+    // ========================================
+    function TodoItem({ todo, onToggle, onDelete }) {
+      const [toggling, setToggling] = useState(false);
+      const [deleting, setDeleting] = useState(false);
+
+      const handleToggle = async () => {
+        setToggling(true);
+        await onToggle(todo.id, !todo.completed);
+        setToggling(false);
+      };
+
+      const handleDelete = async () => {
+        setDeleting(true);
+        await onDelete(todo.id);
+      };
+
+      return (
+        <div className={`todo-item group flex items-center gap-3 px-4 py-3 rounded-lg border transition-all duration-200 ${
+          todo.completed ? 'bg-gray-50 border-gray-100' : 'bg-white border-gray-200 hover:border-indigo-200 hover:shadow-sm'
+        } ${deleting ? 'opacity-50' : ''}`}>
+          <Checkbox
+            checked={todo.completed}
+            onChange={handleToggle}
+          />
+
+          <span className={`flex-1 text-sm transition-all duration-200 ${
+            todo.completed ? 'line-through text-gray-400' : 'text-gray-800'
+          } ${toggling ? 'opacity-50' : ''}`}>
+            {todo.title}
+          </span>
+
+          <button
+            onClick={handleDelete}
+            disabled={deleting}
+            className="opacity-0 group-hover:opacity-100 transition-all duration-200 p-1.5 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50 disabled:opacity-30 cursor-pointer"
+            aria-label={`Delete ${todo.title}`}
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+        </div>
+      );
+    }
+
+    // ========================================
+    // Todo Page Component
+    // ========================================
+    function TodoPage() {
+      const { user, logout } = useAuth();
+      const { request } = useApi();
+      const [todos, setTodos] = useState([]);
+      const [newTitle, setNewTitle] = useState('');
+      const [loading, setLoading] = useState(true);
+      const [adding, setAdding] = useState(false);
+      const [error, setError] = useState('');
+
+      const fetchTodos = useCallback(async () => {
+        try {
+          setLoading(true);
+          const data = await request('/todos');
+          setTodos(data.todos);
+          setError('');
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setLoading(false);
+        }
+      }, [request]);
+
+      useEffect(() => {
+        fetchTodos();
+      }, [fetchTodos]);
+
+      const handleAdd = async (e) => {
+        e.preventDefault();
+        const title = newTitle.trim();
+        if (!title) return;
+
+        setAdding(true);
+        try {
+          const data = await request('/todos', {
+            method: 'POST',
+            body: JSON.stringify({ title }),
+          });
+          setTodos(prev => [...prev, data.todo]);
+          setNewTitle('');
+          setError('');
+        } catch (err) {
+          setError(err.message);
+        } finally {
+          setAdding(false);
+        }
+      };
+
+      const handleToggle = async (id, completed) => {
+        try {
+          const data = await request(`/todos/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify({ completed }),
+          });
+          setTodos(prev => prev.map(t => t.id === id ? data.todo : t));
+        } catch (err) {
+          setError(err.message);
+        }
+      };
+
+      const handleDelete = async (id) => {
+        try {
+          await request(`/todos/${id}`, { method: 'DELETE' });
+          setTodos(prev => prev.filter(t => t.id !== id));
+        } catch (err) {
+          setError(err.message);
+        }
+      };
+
+      const pendingTodos = todos.filter(t => !t.completed);
+      const completedTodos = todos.filter(t => t.completed);
+
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-purple-50">
+          {/* Header */}
+          <header className="bg-white/80 backdrop-blur-sm border-b border-gray-200 sticky top-0 z-10">
+            <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
+                  <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                  </svg>
+                </div>
+                <div>
+                  <h1 className="text-lg font-semibold text-gray-900">My Todos</h1>
+                  <p className="text-xs text-gray-500">{user?.email}</p>
+                </div>
+              </div>
+              <Button variant="ghost" size="sm" onClick={logout}>
+                <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
+                Logout
+              </Button>
+            </div>
+          </header>
+
+          {/* Main Content */}
+          <main className="max-w-2xl mx-auto px-4 py-8">
+            {/* Add Todo Form */}
+            <Card className="p-4 mb-6 animate-fade-in">
+              <form onSubmit={handleAdd} className="flex gap-3">
+                <input
+                  type="text"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="What needs to be done?"
+                  disabled={adding}
+                  className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500 transition-colors disabled:bg-gray-100"
+                />
+                <Button type="submit" variant="primary" loading={adding} disabled={!newTitle.trim()}>
+                  <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                  </svg>
+                  Add
+                </Button>
+              </form>
+            </Card>
+
+            {/* Error */}
+            {error && (
+              <div className="mb-4">
+                <Alert type="error" message={error} onDismiss={() => setError('')} />
+              </div>
+            )}
+
+            {/* Loading State */}
+            {loading && <Spinner />}
+
+            {/* Empty State */}
+            {!loading && todos.length === 0 && (
+              <div className="text-center py-16 animate-fade-in">
+                <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-indigo-50 mb-4">
+                  <svg className="w-8 h-8 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                  </svg>
+                </div>
+                <h3 className="text-lg font-medium text-gray-900 mb-1">No todos yet</h3>
+                <p className="text-sm text-gray-500">Add your first todo using the input above.</p>
+              </div>
+            )}
+
+            {/* Pending Todos */}
+            {!loading && pendingTodos.length > 0 && (
+              <div className="mb-6 animate-fade-in">
+                <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-1">
+                  Pending — {pendingTodos.length}
+                </h2>
+                <div className="space-y-2">
+                  {pendingTodos.map(todo => (
+                    <TodoItem
+                      key={todo.id}
+                      todo={todo}
+                      onToggle={handleToggle}
+                      onDelete={handleDelete}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Completed Todos */}
+            {!loading && completedTodos.length > 0 && (
+              <div className="animate-fade-in">
+                <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-1">
+                  Completed — {completedTodos.length}
+                </h2>
+                <div className="space-y-2">
+                  {completedTodos.map(todo => (
+                    <TodoItem
+                      key={todo.id}
+                      todo={todo}
+                      onToggle={handleToggle}
+                      onDelete={handleDelete}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Summary Footer */}
+            {!loading && todos.length > 0 && (
+              <div className="mt-8 text-center text-xs text-gray-400">
+                {pendingTodos.length === 0
+                  ? 'All tasks completed!'
+                  : `${pendingTodos.length} task${pendingTodos.length !== 1 ? 's' : ''} remaining`}
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    // ========================================
+    // App Component
+    // ========================================
+    function App() {
+      const { isAuthenticated } = useAuth();
+      return isAuthenticated ? <TodoPage /> : <AuthPage />;
+    }
+
+    // ========================================
+    // Rendering
+    // ========================================
+    ReactDOM.createRoot(document.getElementById('root')).render(
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    );
+  </script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>File Upload</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 480px; margin: 60px auto; }
+    input[type="file"] { margin: 12px 0; }
+    button { padding: 6px 16px; cursor: pointer; }
+    .preview { margin-top: 16px; max-width: 100%; }
+    .preview img { max-width: 100%; }
+    .info { margin-top: 8px; color: #555; font-size: 14px; }
+    .status { margin-top: 8px; font-weight: bold; }
+    .ok { color: green; }
+    .err { color: red; }
+    .files { margin-top: 24px; }
+    .files a { display: block; margin: 4px 0; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    function App() {
+      const [file, setFile] = React.useState(null);
+      const [preview, setPreview] = React.useState(null);
+      const [status, setStatus] = React.useState(null);
+      const [uploading, setUploading] = React.useState(false);
+      const [files, setFiles] = React.useState([]);
+
+      const loadFiles = async () => {
+        const res = await fetch("/api/files");
+        if (res.ok) setFiles(await res.json());
+      };
+
+      React.useEffect(() => { loadFiles(); }, []);
+
+      const handleChange = (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        setFile(f);
+        setStatus(null);
+        if (f.type.startsWith("image/")) {
+          setPreview(URL.createObjectURL(f));
+        } else {
+          setPreview(null);
+        }
+      };
+
+      const handleUpload = async () => {
+        if (!file) return;
+        setUploading(true);
+        setStatus(null);
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+          const res = await fetch("/api/upload", { method: "POST", body: formData });
+          const data = await res.json();
+          if (res.ok) {
+            setStatus({ ok: true, msg: "Uploaded! " + data.url });
+            setFile(null);
+            setPreview(null);
+            loadFiles();
+          } else {
+            setStatus({ ok: false, msg: data.error });
+          }
+        } catch (err) {
+          setStatus({ ok: false, msg: err.message });
+        }
+        setUploading(false);
+      };
+
+      return (
+        <div>
+          <h2>File Upload</h2>
+          <input type="file" onChange={handleChange} />
+          <br />
+          <button onClick={handleUpload} disabled={!file || uploading}>
+            {uploading ? "Uploading..." : "Upload"}
+          </button>
+          {file && <p className="info">Selected: {file.name}</p>}
+          {preview && <div className="preview"><img src={preview} alt="preview" /></div>}
+          {status && <p className={`status ${status.ok ? "ok" : "err"}`}>{status.msg}</p>}
+
+          <div className="files">
+            <h3>Uploaded Files</h3>
+            {files.length === 0 && <p className="info">No files yet</p>}
+            {files.map((f) => (
+              <a key={f.name} href={f.url} target="_blank" rel="noreferrer">{f.name}</a>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>

@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>링크북</title>
+  <!-- Google Fonts (Korean + Latin) -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <!-- Tailwind (layout utilities only) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { corePlugins: { preflight: false } }</script>
+  <!-- React -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- MUI -->
+  <script src="https://unpkg.com/@mui/material@5/umd/material-ui.development.js"></script>
+  <!-- QR Code Generator -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <style>
+    body { margin: 0; font-family: 'Noto Sans KR', 'Roboto', 'Helvetica', 'Arial', sans-serif; }
+    .phone-frame {
+      width: 280px; height: 560px; border-radius: 36px;
+      border: 6px solid #c7c7cc; position: relative; overflow: hidden;
+      box-shadow: 0 20px 40px -8px rgba(0,0,0,0.12);
+    }
+    .phone-notch {
+      position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+      width: 120px; height: 24px; background: #c7c7cc;
+      border-radius: 0 0 16px 16px; z-index: 10;
+    }
+    .phone-content {
+      height: 100%; overflow-y: auto; scrollbar-width: none;
+    }
+    .phone-content::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    // ========================================
+    // 1. React Hooks
+    // ========================================
+    const {
+      useState, useEffect, useCallback, useMemo, useRef,
+      createContext, useContext
+    } = React;
+
+    // ========================================
+    // 2. MUI Components & Theme
+    // ========================================
+    const {
+      Button, TextField, Card, CardContent,
+      Dialog, DialogTitle, DialogContent, DialogActions,
+      Switch, Avatar, Tabs, Tab, CircularProgress,
+      IconButton, Paper, Box, Typography, Icon,
+      ThemeProvider, createTheme, CssBaseline,
+      AppBar, Toolbar, Container,
+      Snackbar, Alert, Divider, Stack,
+      FormControlLabel, Chip, InputAdornment
+    } = MaterialUI;
+
+    const muiTheme = createTheme({
+      palette: {
+        primary: { main: '#7C83ED', light: '#A5ABF5', dark: '#5C63D0' },
+        secondary: { main: '#F5A0C0' },
+        error: { main: '#F87171' },
+        success: { main: '#6DD4A0' },
+        background: { default: '#F8F9FE' },
+      },
+      shape: { borderRadius: 16 },
+      typography: {
+        fontFamily: '"Noto Sans KR", "Roboto", "Helvetica", "Arial", sans-serif',
+        button: { textTransform: 'none', fontWeight: 600 },
+      },
+      components: {
+        MuiButton: {
+          styleOverrides: { root: { borderRadius: 24, padding: '10px 24px' } },
+        },
+        MuiCard: {
+          styleOverrides: { root: { borderRadius: 16, boxShadow: '0 2px 12px rgba(124,131,237,0.08)' } },
+        },
+        MuiTextField: {
+          defaultProps: { size: 'small', fullWidth: true },
+          styleOverrides: { root: { '& .MuiOutlinedInput-root': { borderRadius: 12 } } },
+        },
+      },
+    });
+
+    // ========================================
+    // 3. Constants & Profile Themes
+    // ========================================
+    const PROFILE_THEMES = {
+      default: {
+        bg: 'linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%)',
+        text: '#1f2937',
+        button: { bg: '#ffffff', color: '#1f2937', border: '1px solid #e5e7eb', hover: '#f9fafb' },
+        accent: '#7C83ED',
+      },
+      ocean: {
+        bg: 'linear-gradient(135deg, #89CFF0 0%, #7C83ED 100%)',
+        text: '#ffffff',
+        button: { bg: 'rgba(255,255,255,0.25)', color: '#ffffff', border: 'none', hover: 'rgba(255,255,255,0.35)' },
+        accent: '#7C83ED',
+      },
+      sunset: {
+        bg: 'linear-gradient(135deg, #FECDA6 0%, #F5A0C0 100%)',
+        text: '#5C4033',
+        button: { bg: 'rgba(255,255,255,0.45)', color: '#5C4033', border: 'none', hover: 'rgba(255,255,255,0.6)' },
+        accent: '#F5A0C0',
+      },
+      forest: {
+        bg: 'linear-gradient(135deg, #B5EAD7 0%, #7DCEA0 100%)',
+        text: '#2D5F3E',
+        button: { bg: 'rgba(255,255,255,0.4)', color: '#2D5F3E', border: 'none', hover: 'rgba(255,255,255,0.55)' },
+        accent: '#6DD4A0',
+      },
+      midnight: {
+        bg: 'linear-gradient(135deg, #C3B1E1 0%, #2C2C54 100%)',
+        text: '#ffffff',
+        button: { bg: 'rgba(255,255,255,0.15)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.15)', hover: 'rgba(255,255,255,0.25)' },
+        accent: '#C3B1E1',
+      },
+    };
+
+    // Tailwind classes for phone preview & theme selector
+    const THEMES_TW = {
+      default: { bg: 'bg-gradient-to-br from-gray-100 to-gray-200', text: 'text-gray-800', button: 'bg-white hover:bg-gray-50 text-gray-800 border border-gray-200' },
+      ocean: { bg: 'bg-gradient-to-br from-blue-200 to-indigo-400', text: 'text-white', button: 'bg-white/25 backdrop-blur hover:bg-white/35 text-white' },
+      sunset: { bg: 'bg-gradient-to-br from-orange-200 to-pink-300', text: 'text-amber-900', button: 'bg-white/45 backdrop-blur hover:bg-white/60 text-amber-900' },
+      forest: { bg: 'bg-gradient-to-br from-green-200 to-emerald-400', text: 'text-emerald-900', button: 'bg-white/40 backdrop-blur hover:bg-white/55 text-emerald-900' },
+      midnight: { bg: 'bg-gradient-to-br from-purple-300 to-indigo-900', text: 'text-white', button: 'bg-white/15 backdrop-blur hover:bg-white/25 text-white border border-white/15' },
+    };
+
+    const THEME_LABELS = {
+      default: '클린 화이트', ocean: '오션 블루', sunset: '선셋 글로우',
+      forest: '포레스트 그린', midnight: '미드나잇 다크',
+    };
+
+    // ========================================
+    // 4. API Helper
+    // ========================================
+    const API_BASE_URL = window.location.origin + '/api';
+    let _supabaseClient = null;
+
+    async function getAuthToken() {
+      if (!_supabaseClient) return null;
+      const { data } = await _supabaseClient.auth.getSession();
+      return data?.session?.access_token || null;
+    }
+
+    async function apiFetch(endpoint, options = {}) {
+      const token = await getAuthToken();
+      const headers = { 'Content-Type': 'application/json', ...options.headers };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || errBody.message || `요청 실패 (${res.status})`);
+      }
+      return res.json();
+    }
+
+    // ========================================
+    // 5. Toast Context (MUI Snackbar)
+    // ========================================
+    const ToastContext = createContext();
+
+    function ToastProvider({ children }) {
+      const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
+
+      const addToast = useCallback((message, type = 'info') => {
+        const severity = type === 'error' ? 'error' : type === 'success' ? 'success' : 'info';
+        setToast({ open: true, message, severity });
+      }, []);
+
+      const handleClose = (_, reason) => {
+        if (reason === 'clickaway') return;
+        setToast(prev => ({ ...prev, open: false }));
+      };
+
+      return (
+        <ToastContext.Provider value={addToast}>
+          {children}
+          <Snackbar
+            open={toast.open}
+            autoHideDuration={3000}
+            onClose={handleClose}
+            anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+          >
+            <Alert onClose={handleClose} severity={toast.severity} variant="filled" sx={{ width: '100%', borderRadius: 3 }}>
+              {toast.message}
+            </Alert>
+          </Snackbar>
+        </ToastContext.Provider>
+      );
+    }
+
+    function useToast() { return useContext(ToastContext); }
+
+    // ========================================
+    // 6. Shared Components
+    // ========================================
+    function FullPageSpinner() {
+      return (
+        <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'background.default' }}>
+          <Box sx={{ textAlign: 'center' }}>
+            <CircularProgress size={48} sx={{ mb: 2, color: '#7C83ED' }} />
+            <Typography variant="body2" color="text.secondary">로딩 중...</Typography>
+          </Box>
+        </Box>
+      );
+    }
+
+    function GoogleIcon() {
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" style={{ marginRight: 8 }}>
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+        </svg>
+      );
+    }
+
+    // ========================================
+    // 6b. Split Auth Layout
+    // ========================================
+    function SplitAuthLayout({ children }) {
+      return (
+        <Box sx={{ minHeight: '100vh', display: 'flex' }}>
+          <Box sx={{
+            display: { xs: 'none', md: 'flex' }, flex: 1,
+            position: 'relative', overflow: 'hidden',
+          }}>
+            <img
+              src="https://don16obqbay2c.cloudfront.net/wp-content/themes/ecwid/images/linkup-vs-linktree/Hero.jpg"
+              alt="링크북"
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+            <Box sx={{
+              position: 'absolute', inset: 0,
+              background: 'linear-gradient(135deg, rgba(124,131,237,0.4) 0%, rgba(245,160,192,0.3) 100%)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <Box sx={{ textAlign: 'center', color: 'white', zIndex: 1 }}>
+                <Typography variant="h3" fontWeight="bold" sx={{ mb: 1, textShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>링크북</Typography>
+                <Typography variant="h6" sx={{ opacity: 0.95, maxWidth: 360, textShadow: '0 1px 4px rgba(0,0,0,0.1)' }}>
+                  하나의 링크로 모든 콘텐츠를 공유하세요
+                </Typography>
+              </Box>
+            </Box>
+          </Box>
+          <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: '#F8F9FE', p: { xs: 2, sm: 4 } }}>
+            <Box sx={{ maxWidth: 440, width: '100%' }}>{children}</Box>
+          </Box>
+        </Box>
+      );
+    }
+
+    // ========================================
+    // 7. Auth Context
+    // ========================================
+    const AuthContext = createContext();
+
+    function AuthProvider({ supabase, children }) {
+      const [session, setSession] = useState(undefined);
+      const [user, setUser] = useState(null);
+      const [links, setLinks] = useState([]);
+      const [loadingUser, setLoadingUser] = useState(true);
+      const [linksLoaded, setLinksLoaded] = useState(false);
+
+      useEffect(() => {
+        supabase.auth.getSession().then(({ data }) => setSession(data.session));
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+        return () => subscription.unsubscribe();
+      }, [supabase]);
+
+      useEffect(() => {
+        if (session === undefined) return;
+        if (!session) { setUser(null); setLoadingUser(false); setLinksLoaded(true); return; }
+        setLoadingUser(true);
+        // Fetch user and links in parallel
+        Promise.all([
+          apiFetch('/me'),
+          apiFetch('/links').catch(() => []),
+        ])
+          .then(([u, l]) => { setUser(u); setLinks(l); setLoadingUser(false); setLinksLoaded(true); })
+          .catch(() => { setUser(null); setLoadingUser(false); setLinksLoaded(true); });
+      }, [session]);
+
+      const refreshUser = useCallback(() => apiFetch('/me').then(u => setUser(u)).catch(() => {}), []);
+      const refreshLinks = useCallback(() => apiFetch('/links').then(l => setLinks(l)).catch(() => {}), []);
+
+      const logout = useCallback(async () => {
+        await supabase.auth.signOut();
+        setUser(null); setSession(null); setLinks([]);
+        window.location.hash = '#/login';
+      }, [supabase]);
+
+      const value = useMemo(() => ({
+        session, user, links, setLinks, loadingUser, linksLoaded, supabase, refreshUser, refreshLinks, logout
+      }), [session, user, links, loadingUser, linksLoaded, supabase, refreshUser, refreshLinks, logout]);
+
+      return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+    }
+
+    function useAuth() { return useContext(AuthContext); }
+
+    // ========================================
+    // 8. LoginPage
+    // ========================================
+    function LoginPage() {
+      const { supabase } = useAuth();
+      const toast = useToast();
+      const [email, setEmail] = useState('');
+      const [password, setPassword] = useState('');
+      const [loading, setLoading] = useState(false);
+
+      const handleLogin = async (e) => {
+        e.preventDefault();
+        if (!email || !password) { toast('모든 필드를 입력해주세요.', 'error'); return; }
+        setLoading(true);
+        try {
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          toast('로그인 성공!', 'success');
+          window.location.hash = '#/dashboard';
+        } catch (err) {
+          toast(err.message || '로그인에 실패했습니다.', 'error');
+        } finally { setLoading(false); }
+      };
+
+      const handleGoogleLogin = async () => {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: window.location.origin }
+        });
+        if (error) toast(error.message, 'error');
+      };
+
+      return (
+        <SplitAuthLayout>
+          <Box sx={{ textAlign: 'center', mb: 4 }}>
+            <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#7C83ED' }}>링크북</Typography>
+            <Typography variant="body2" color="text.secondary">계정에 로그인하세요</Typography>
+          </Box>
+          <form onSubmit={handleLogin}>
+            <Stack spacing={2.5}>
+              <TextField label="이메일" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
+              <TextField label="비밀번호" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="비밀번호를 입력하세요" />
+              <Button type="submit" variant="contained" fullWidth size="large" disabled={loading}
+                sx={{ background: 'linear-gradient(135deg, #7C83ED 0%, #A5ABF5 100%)', '&:hover': { background: 'linear-gradient(135deg, #6B72DC 0%, #9299E8 100%)' } }}
+                startIcon={loading ? <CircularProgress size={18} color="inherit" /> : null}>
+                로그인
+              </Button>
+            </Stack>
+          </form>
+          <Divider sx={{ my: 3 }}>또는</Divider>
+          <Button variant="outlined" fullWidth size="large" onClick={handleGoogleLogin}
+            sx={{ color: 'text.primary', borderColor: '#E0E0E0', '&:hover': { borderColor: '#BDBDBD', bgcolor: '#FAFAFA' } }}>
+            <GoogleIcon /> Google로 계속하기
+          </Button>
+          <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 3 }}>
+            계정이 없으신가요?{' '}
+            <a href="#/signup" style={{ color: '#7C83ED', fontWeight: 500, textDecoration: 'none' }}>회원가입</a>
+          </Typography>
+        </SplitAuthLayout>
+      );
+    }
+
+    // ========================================
+    // 9. SignupPage
+    // ========================================
+    function SignupPage() {
+      const { supabase } = useAuth();
+      const toast = useToast();
+      const [email, setEmail] = useState('');
+      const [password, setPassword] = useState('');
+      const [username, setUsername] = useState('');
+      const [loading, setLoading] = useState(false);
+      const [usernameError, setUsernameError] = useState('');
+
+      const validateUsername = (val) => {
+        if (val.length < 3 || val.length > 30) return '사용자명은 3~30자여야 합니다';
+        if (!/^[a-zA-Z0-9_-]+$/.test(val)) return '영문, 숫자, 밑줄(_), 하이픈(-)만 사용 가능합니다';
+        return '';
+      };
+
+      const handleUsernameChange = (e) => {
+        const val = e.target.value;
+        setUsername(val);
+        setUsernameError(val ? validateUsername(val) : '');
+      };
+
+      const handleSignup = async (e) => {
+        e.preventDefault();
+        if (!email || !password || !username) { toast('모든 필드를 입력해주세요.', 'error'); return; }
+        const ue = validateUsername(username);
+        if (ue) { setUsernameError(ue); return; }
+        setLoading(true);
+        try {
+          const { error } = await supabase.auth.signUp({ email, password });
+          if (error) throw error;
+          await apiFetch('/me/username', { method: 'PUT', body: JSON.stringify({ username }) });
+          toast('계정이 생성되었습니다!', 'success');
+          window.location.hash = '#/dashboard';
+        } catch (err) {
+          toast(err.message || '회원가입에 실패했습니다.', 'error');
+        } finally { setLoading(false); }
+      };
+
+      return (
+        <SplitAuthLayout>
+          <Box sx={{ textAlign: 'center', mb: 4 }}>
+            <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#7C83ED' }}>링크북</Typography>
+            <Typography variant="body2" color="text.secondary">새 계정 만들기</Typography>
+          </Box>
+          <form onSubmit={handleSignup}>
+            <Stack spacing={2.5}>
+              <TextField label="이메일" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
+              <TextField label="비밀번호" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="6자 이상 입력하세요" />
+              <TextField label="사용자명" value={username} onChange={handleUsernameChange} placeholder="yourname"
+                error={!!usernameError} helperText={usernameError} />
+              <Button type="submit" variant="contained" fullWidth size="large" disabled={loading}
+                sx={{ background: 'linear-gradient(135deg, #7C83ED 0%, #A5ABF5 100%)', '&:hover': { background: 'linear-gradient(135deg, #6B72DC 0%, #9299E8 100%)' } }}
+                startIcon={loading ? <CircularProgress size={18} color="inherit" /> : null}>
+                회원가입
+              </Button>
+            </Stack>
+          </form>
+          <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 3 }}>
+            이미 계정이 있으신가요?{' '}
+            <a href="#/login" style={{ color: '#7C83ED', fontWeight: 500, textDecoration: 'none' }}>로그인</a>
+          </Typography>
+        </SplitAuthLayout>
+      );
+    }
+
+    // ========================================
+    // 10. SetupUsername Page
+    // ========================================
+    function SetupUsernamePage() {
+      const { refreshUser } = useAuth();
+      const toast = useToast();
+      const [username, setUsername] = useState('');
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState('');
+
+      const validateUsername = (val) => {
+        if (val.length < 3 || val.length > 30) return '사용자명은 3~30자여야 합니다';
+        if (!/^[a-zA-Z0-9_-]+$/.test(val)) return '영문, 숫자, 밑줄(_), 하이픈(-)만 사용 가능합니다';
+        return '';
+      };
+
+      const handleChange = (e) => {
+        const val = e.target.value;
+        setUsername(val);
+        setError(val ? validateUsername(val) : '');
+      };
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        const ve = validateUsername(username);
+        if (ve) { setError(ve); return; }
+        setLoading(true);
+        try {
+          await apiFetch('/me/username', { method: 'PUT', body: JSON.stringify({ username }) });
+          await refreshUser();
+          toast('사용자명이 설정되었습니다!', 'success');
+          window.location.hash = '#/dashboard';
+        } catch (err) {
+          toast(err.message || '사용자명 설정에 실패했습니다.', 'error');
+        } finally { setLoading(false); }
+      };
+
+      return (
+        <Box sx={{ minHeight: '100vh', background: 'linear-gradient(135deg, #EEF0FF 0%, #FDF0F6 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2 }}>
+          <Paper elevation={0} sx={{ maxWidth: 440, width: '100%', p: 4, borderRadius: 4, boxShadow: '0 4px 24px rgba(124,131,237,0.1)' }}>
+            <Box sx={{ textAlign: 'center', mb: 3 }}>
+              <Typography variant="h5" fontWeight="bold" gutterBottom>사용자명을 선택하세요</Typography>
+              <Typography variant="body2" color="text.secondary">공개 프로필 URL이 됩니다</Typography>
+            </Box>
+            <form onSubmit={handleSubmit}>
+              <Stack spacing={2.5}>
+                <TextField
+                  label="사용자명"
+                  value={username}
+                  onChange={handleChange}
+                  placeholder="yourname"
+                  error={!!error}
+                  helperText={error}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Typography variant="body2" color="text.secondary">{window.location.origin}/</Typography>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+                <Button type="submit" variant="contained" fullWidth size="large" disabled={loading || !!error}
+                  sx={{ background: 'linear-gradient(135deg, #7C83ED 0%, #A5ABF5 100%)', '&:hover': { background: 'linear-gradient(135deg, #6B72DC 0%, #9299E8 100%)' } }}
+                  startIcon={loading ? <CircularProgress size={18} color="inherit" /> : null}>
+                  계속
+                </Button>
+              </Stack>
+            </form>
+          </Paper>
+        </Box>
+      );
+    }
+
+    // ========================================
+    // 11. Dashboard - Links Tab
+    // ========================================
+    function LinksTab({ links, setLinks }) {
+      const toast = useToast();
+      const [showAddForm, setShowAddForm] = useState(false);
+      const [newTitle, setNewTitle] = useState('');
+      const [newUrl, setNewUrl] = useState('');
+      const [addLoading, setAddLoading] = useState(false);
+      const [editingId, setEditingId] = useState(null);
+      const [editTitle, setEditTitle] = useState('');
+      const [editUrl, setEditUrl] = useState('');
+      const [deleteConfirm, setDeleteConfirm] = useState(null);
+
+      const handleAdd = async (e) => {
+        e.preventDefault();
+        if (!newTitle.trim() || !newUrl.trim()) { toast('제목과 URL을 입력해주세요.', 'error'); return; }
+        setAddLoading(true);
+        try {
+          const link = await apiFetch('/links', { method: 'POST', body: JSON.stringify({ title: newTitle.trim(), url: newUrl.trim() }) });
+          setLinks(prev => [...prev, link]);
+          setNewTitle(''); setNewUrl(''); setShowAddForm(false);
+          toast('링크가 추가되었습니다!', 'success');
+        } catch (err) { toast(err.message, 'error'); }
+        finally { setAddLoading(false); }
+      };
+
+      const handleToggle = async (link) => {
+        const newActive = !link.active;
+        setLinks(prev => prev.map(l => l.id === link.id ? { ...l, active: newActive } : l));
+        try {
+          await apiFetch(`/links/${link.id}`, { method: 'PUT', body: JSON.stringify({ active: newActive }) });
+        } catch (err) {
+          setLinks(prev => prev.map(l => l.id === link.id ? { ...l, active: !newActive } : l));
+          toast('링크 상태 변경에 실패했습니다.', 'error');
+        }
+      };
+
+      const handleReorder = async (linkId, direction) => {
+        try {
+          const updated = await apiFetch('/links/reorder', { method: 'PUT', body: JSON.stringify({ linkId, direction }) });
+          setLinks(updated);
+        } catch (err) { toast('순서 변경에 실패했습니다.', 'error'); }
+      };
+
+      const handleStartEdit = (link) => { setEditingId(link.id); setEditTitle(link.title); setEditUrl(link.url); };
+
+      const handleSaveEdit = async (id) => {
+        if (!editTitle.trim() || !editUrl.trim()) return;
+        try {
+          const updated = await apiFetch(`/links/${id}`, { method: 'PUT', body: JSON.stringify({ title: editTitle.trim(), url: editUrl.trim() }) });
+          setLinks(prev => prev.map(l => l.id === id ? { ...l, ...updated } : l));
+          setEditingId(null);
+          toast('링크가 수정되었습니다!', 'success');
+        } catch (err) { toast(err.message, 'error'); }
+      };
+
+      const handleDelete = async (id) => {
+        try {
+          await apiFetch(`/links/${id}`, { method: 'DELETE' });
+          setLinks(prev => prev.filter(l => l.id !== id));
+          setDeleteConfirm(null);
+          toast('링크가 삭제되었습니다.', 'success');
+        } catch (err) { toast(err.message, 'error'); }
+      };
+
+      return (
+        <Stack spacing={2}>
+          {/* Add Link */}
+          {!showAddForm ? (
+            <Button variant="contained" fullWidth size="large" startIcon={<Icon>add</Icon>}
+              sx={{ background: 'linear-gradient(135deg, #7C83ED 0%, #A5ABF5 100%)', '&:hover': { background: 'linear-gradient(135deg, #6B72DC 0%, #9299E8 100%)' } }}
+              onClick={() => setShowAddForm(true)}>
+              링크 추가
+            </Button>
+          ) : (
+            <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+              <CardContent>
+                <form onSubmit={handleAdd}>
+                  <Stack spacing={2}>
+                    <TextField label="제목" value={newTitle} onChange={e => setNewTitle(e.target.value)} />
+                    <TextField label="URL" value={newUrl} onChange={e => setNewUrl(e.target.value)} placeholder="https://example.com" />
+                    <Stack direction="row" spacing={1}>
+                      <Button type="submit" variant="contained" size="small" disabled={addLoading}
+                        startIcon={addLoading ? <CircularProgress size={16} color="inherit" /> : null}>
+                        추가
+                      </Button>
+                      <Button variant="text" size="small" onClick={() => { setShowAddForm(false); setNewTitle(''); setNewUrl(''); }}>
+                        취소
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Empty State */}
+          {links.length === 0 && (
+            <Box sx={{ textAlign: 'center', py: 6 }}>
+              <Icon sx={{ fontSize: 48, color: '#C5C8F0', mb: 1 }}>link</Icon>
+              <Typography variant="body2" color="text.secondary">아직 링크가 없습니다. 첫 번째 링크를 추가하세요!</Typography>
+            </Box>
+          )}
+
+          {/* Link List */}
+          {links.map((link, idx) => (
+            <Card key={link.id} variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+              <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+                {editingId === link.id ? (
+                  <Stack spacing={1.5}>
+                    <TextField value={editTitle} onChange={e => setEditTitle(e.target.value)} label="제목" />
+                    <TextField value={editUrl} onChange={e => setEditUrl(e.target.value)} label="URL" />
+                    <Stack direction="row" spacing={1}>
+                      <Button variant="contained" size="small" onClick={() => handleSaveEdit(link.id)}>저장</Button>
+                      <Button variant="text" size="small" onClick={() => setEditingId(null)}>취소</Button>
+                    </Stack>
+                  </Stack>
+                ) : (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    {/* Reorder Arrows */}
+                    <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                      <IconButton size="small" disabled={idx === 0} onClick={() => handleReorder(link.id, 'up')}>
+                        <Icon fontSize="small">keyboard_arrow_up</Icon>
+                      </IconButton>
+                      <IconButton size="small" disabled={idx === links.length - 1} onClick={() => handleReorder(link.id, 'down')}>
+                        <Icon fontSize="small">keyboard_arrow_down</Icon>
+                      </IconButton>
+                    </Box>
+                    {/* Link Info */}
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight="medium" noWrap sx={{ color: link.active ? 'text.primary' : 'text.disabled' }}>
+                        {link.title}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" noWrap component="p">{link.url}</Typography>
+                    </Box>
+                    {/* Actions */}
+                    <Chip label={`${link.clicks || 0} 클릭`} size="small" variant="outlined" sx={{ fontSize: '0.7rem' }} />
+                    <Switch checked={link.active} onChange={() => handleToggle(link)} size="small" />
+                    <IconButton size="small" onClick={() => handleStartEdit(link)}><Icon fontSize="small">edit</Icon></IconButton>
+                    <IconButton size="small" color="error" onClick={() => setDeleteConfirm(link.id)}><Icon fontSize="small">delete</Icon></IconButton>
+                  </Box>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+
+          {/* Delete Confirm Dialog */}
+          <Dialog open={deleteConfirm !== null} onClose={() => setDeleteConfirm(null)} maxWidth="xs" fullWidth>
+            <DialogTitle>링크 삭제</DialogTitle>
+            <DialogContent>
+              <Typography variant="body2" color="text.secondary">
+                이 링크를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.
+              </Typography>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setDeleteConfirm(null)}>취소</Button>
+              <Button variant="contained" color="error" onClick={() => handleDelete(deleteConfirm)}>삭제</Button>
+            </DialogActions>
+          </Dialog>
+        </Stack>
+      );
+    }
+
+    // ========================================
+    // 12. Dashboard Sections
+    // ========================================
+    function ProfileSection({ user, onUpdate, onImageUploaded }) {
+      const toast = useToast();
+      const [displayName, setDisplayName] = useState(user?.displayName || '');
+      const [imageUrl, setImageUrl] = useState(user?.image || '');
+      const [uploading, setUploading] = useState(false);
+      const fileInputRef = useRef(null);
+      useEffect(() => { setDisplayName(user?.displayName || ''); setImageUrl(user?.image || ''); }, [user]);
+      const initials = ((displayName || user?.username || '?')[0] || '?').toUpperCase();
+
+      const handleFileUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) { toast('이미지 파일을 선택해주세요.', 'error'); return; }
+        if (file.size > 5 * 1024 * 1024) { toast('이미지 크기는 5MB 이하여야 합니다.', 'error'); return; }
+        setUploading(true);
+        try {
+          const formData = new FormData();
+          formData.append('avatar', file);
+          const token = await getAuthToken();
+          const res = await fetch(`${API_BASE_URL}/upload-avatar`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` },
+            body: formData,
+          });
+          if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || '업로드 실패'); }
+          const { image } = await res.json();
+          setImageUrl(image);
+          onUpdate({ image });
+          if (onImageUploaded) onImageUploaded(image);
+          toast('이미지가 업로드되었습니다!', 'success');
+        } catch (err) { toast(err.message, 'error'); }
+        finally { setUploading(false); if (fileInputRef.current) fileInputRef.current.value = ''; }
+      };
+
+      return (
+        <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+          <CardContent>
+            <Typography variant="subtitle1" fontWeight="bold" sx={{ mb: 2 }}>프로필</Typography>
+            <Stack spacing={2}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                <Avatar src={imageUrl || undefined} sx={{ width: 64, height: 64, bgcolor: '#7C83ED', fontSize: '1.5rem' }}>
+                  {!imageUrl && initials}
+                </Avatar>
+                <Box>
+                  <input type="file" accept="image/*" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} />
+                  <Button variant="outlined" size="small" onClick={() => fileInputRef.current?.click()} disabled={uploading}
+                    startIcon={uploading ? <CircularProgress size={16} color="inherit" /> : <Icon fontSize="small">upload</Icon>}>
+                    {uploading ? '업로드 중...' : '사진 업로드'}
+                  </Button>
+                  {imageUrl && (
+                    <Button variant="text" size="small" color="error" sx={{ ml: 1 }}
+                      onClick={() => { setImageUrl(''); onUpdate({ image: '' }); }}>
+                      삭제
+                    </Button>
+                  )}
+                </Box>
+              </Box>
+              <TextField label="표시 이름" value={displayName}
+                onChange={e => { setDisplayName(e.target.value); onUpdate({ displayName: e.target.value }); }}
+                placeholder="표시할 이름을 입력하세요" />
+            </Stack>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    function FooterSection({ user, onUpdate }) {
+      const [footer, setFooter] = useState(user?.footer || '');
+      useEffect(() => { setFooter(user?.footer || ''); }, [user]);
+
+      return (
+        <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+          <CardContent>
+            <Typography variant="subtitle1" fontWeight="bold" sx={{ mb: 1 }}>푸터 메시지</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ mb: 2, display: 'block' }}>
+              프로필 하단에 표시될 텍스트
+            </Typography>
+            <TextField label="푸터" value={footer}
+              onChange={e => { setFooter(e.target.value); onUpdate({ footer: e.target.value }); }}
+              placeholder="예: 방문해 주셔서 감사합니다!" />
+          </CardContent>
+        </Card>
+      );
+    }
+
+    function ThemeSection({ user, onUpdate }) {
+      const [bio, setBio] = useState(user?.bio || '');
+      const [theme, setTheme] = useState(user?.theme || 'default');
+      useEffect(() => { setBio(user?.bio || ''); setTheme(user?.theme || 'default'); }, [user]);
+
+      return (
+        <Stack spacing={2}>
+          <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+            <CardContent>
+              <Typography variant="subtitle1" fontWeight="bold" sx={{ mb: 2 }}>소개</Typography>
+              <TextField label="소개" value={bio} multiline rows={3}
+                onChange={e => { setBio(e.target.value); onUpdate({ bio: e.target.value }); }}
+                placeholder="자기소개를 작성하세요" />
+            </CardContent>
+          </Card>
+          <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+            <CardContent>
+              <Typography variant="subtitle1" fontWeight="bold" sx={{ mb: 2 }}>테마</Typography>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {Object.entries(THEMES_TW).map(([key, t]) => (
+                  <button key={key}
+                    onClick={() => { setTheme(key); onUpdate({ theme: key }); }}
+                    className={`relative rounded-2xl overflow-hidden p-3 h-24 flex items-end transition-all ${t.bg} ${
+                      theme === key ? 'ring-2 ring-indigo-400 ring-offset-2' : 'hover:ring-1 hover:ring-gray-300'
+                    }`}
+                    style={{ border: 'none', cursor: 'pointer', width: '100%' }}>
+                    <div className="flex flex-col items-center w-full">
+                      <div className={`w-6 h-6 rounded-full mb-1 ${key === 'default' ? 'bg-gray-300' : 'bg-white/30'}`} />
+                      <div className={`w-16 h-2 rounded-full ${key === 'default' ? 'bg-gray-200' : 'bg-white/20'}`} />
+                    </div>
+                    <span className={`absolute bottom-1 left-0 right-0 text-center text-[10px] font-medium ${t.text}`}>
+                      {THEME_LABELS[key]}
+                    </span>
+                    {theme === key && (
+                      <div className="absolute top-2 right-2 w-5 h-5 bg-indigo-400 rounded-full flex items-center justify-center">
+                        <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7"/>
+                        </svg>
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </Stack>
+      );
+    }
+
+    function ShareAndQRSection({ username }) {
+      const toast = useToast();
+      const qrRef = useRef(null);
+      const shareUrl = `${window.location.origin}/${username || ''}`;
+
+      useEffect(() => {
+        if (!username || !qrRef.current) return;
+        qrRef.current.innerHTML = '';
+        const qr = qrcode(0, 'M');
+        qr.addData(shareUrl);
+        qr.make();
+        qrRef.current.innerHTML = qr.createImgTag(4, 8);
+        const img = qrRef.current.querySelector('img');
+        if (img) { img.style.borderRadius = '12px'; img.style.maxWidth = '160px'; }
+      }, [username, shareUrl]);
+
+      if (!username) return null;
+
+      const copyLink = () => { navigator.clipboard.writeText(shareUrl); toast('링크가 복사되었습니다!', 'success'); };
+
+      return (
+        <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+          <CardContent>
+            <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1.5 }}>공유</Typography>
+            <Box
+              onClick={copyLink}
+              sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, cursor: 'pointer', '&:hover': { opacity: 0.8 } }}
+            >
+              <Box sx={{ flex: 1, bgcolor: '#F0F0FA', borderRadius: 2, px: 1.5, py: 1 }}>
+                <Typography variant="body2" color="primary" fontWeight="medium" sx={{ wordBreak: 'break-all', fontSize: '0.75rem' }}>{shareUrl}</Typography>
+              </Box>
+              <Icon fontSize="small" sx={{ color: 'text.secondary' }}>content_copy</Icon>
+            </Box>
+            <Box
+              onClick={copyLink}
+              sx={{ display: 'flex', justifyContent: 'center', cursor: 'pointer', '&:hover': { opacity: 0.8 } }}
+            >
+              <div ref={qrRef} />
+            </Box>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // ========================================
+    // 13. Dashboard - Analytics Tab
+    // ========================================
+    function AnalyticsTab() {
+      const toast = useToast();
+      const [analytics, setAnalytics] = useState(null);
+      const [loading, setLoading] = useState(true);
+
+      useEffect(() => {
+        apiFetch('/analytics')
+          .then(setAnalytics)
+          .catch(err => toast(err.message, 'error'))
+          .finally(() => setLoading(false));
+      }, []);
+
+      if (loading) return <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={48} sx={{ color: '#7C83ED' }} /></Box>;
+      if (!analytics) return <Box sx={{ textAlign: 'center', py: 6 }}><Typography color="text.secondary">분석 데이터를 불러오는데 실패했습니다.</Typography></Box>;
+
+      return (
+        <Stack spacing={2}>
+          {/* Summary Cards */}
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+            <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+              <CardContent sx={{ textAlign: 'center' }}>
+                <Typography variant="h4" fontWeight="bold" sx={{ color: '#7C83ED' }}>{analytics.profileVisits ?? 0}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>프로필 방문</Typography>
+              </CardContent>
+            </Card>
+            <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+              <CardContent sx={{ textAlign: 'center' }}>
+                <Typography variant="h4" fontWeight="bold" sx={{ color: '#F5A0C0' }}>{analytics.totalClicks ?? 0}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>총 클릭수</Typography>
+              </CardContent>
+            </Card>
+          </Box>
+
+          {/* Clicks per Link */}
+          <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+            <CardContent sx={{ pb: 0 }}>
+              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>링크별 클릭수</Typography>
+            </CardContent>
+            {(!analytics.links || analytics.links.length === 0) ? (
+              <Box sx={{ p: 3, textAlign: 'center' }}>
+                <Typography variant="body2" color="text.secondary">아직 링크 데이터가 없습니다.</Typography>
+              </Box>
+            ) : (
+              analytics.links.map((link, i) => (
+                <Box key={link.id}>
+                  {i > 0 && <Divider />}
+                  <Box sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography variant="body2" fontWeight="medium" noWrap>{link.title}</Typography>
+                      <Typography variant="caption" color="text.secondary" noWrap component="p">{link.url}</Typography>
+                    </Box>
+                    <Chip label={link.clicks || 0} color="primary" size="small" sx={{ ml: 2, fontWeight: 'bold' }} />
+                  </Box>
+                </Box>
+              ))
+            )}
+          </Card>
+        </Stack>
+      );
+    }
+
+    // ========================================
+    // 14. Live Preview (Phone Frame)
+    // ========================================
+    function LivePreview({ user, links, previewOverrides }) {
+      const displayName = previewOverrides?.displayName ?? user?.displayName ?? '';
+      const bio = previewOverrides?.bio ?? user?.bio ?? '';
+      const footer = previewOverrides?.footer ?? user?.footer ?? '';
+      const image = previewOverrides?.image ?? user?.image ?? '';
+      const themeName = previewOverrides?.theme ?? user?.theme ?? 'default';
+      const tw = THEMES_TW[themeName] || THEMES_TW.default;
+      const activeLinks = (links || []).filter(l => l.active);
+      const initials = ((displayName || user?.username || '?')[0] || '?').toUpperCase();
+
+      return (
+        <div className="phone-frame bg-gray-100">
+          <div className="phone-notch" />
+          <div className={`phone-content ${tw.bg}`}>
+            <div className="flex flex-col items-center pt-10 px-4 pb-6">
+              <Avatar src={image || undefined} sx={{ width: 64, height: 64, bgcolor: '#7C83ED', fontSize: '1.5rem' }}>
+                {!image && initials}
+              </Avatar>
+              <h3 className={`mt-3 font-bold text-base ${tw.text}`}>{displayName || user?.username || '이름'}</h3>
+              {bio && <p className={`mt-1 text-xs text-center opacity-80 ${tw.text}`}>{bio}</p>}
+              <div className="w-full mt-4 space-y-3">
+                {activeLinks.length === 0 && <p className={`text-center text-xs opacity-50 ${tw.text}`}>활성 링크 없음</p>}
+                {activeLinks.map(link => (
+                  <div key={link.id} className={`w-full py-2.5 px-4 rounded-2xl text-center text-xs font-medium transition-all cursor-default ${tw.button}`}>
+                    {link.title}
+                  </div>
+                ))}
+              </div>
+              <p className={`mt-6 text-[10px] text-center opacity-40 ${tw.text}`}>
+                {footer || 'Powered by 링크북'}
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // 15. Dashboard Page
+    // ========================================
+    function DashboardPage() {
+      const { user, logout, refreshUser, links, setLinks, linksLoaded } = useAuth();
+      const toast = useToast();
+      const [previewOverrides, setPreviewOverrides] = useState({});
+      const [saving, setSaving] = useState(false);
+      const [showAnalytics, setShowAnalytics] = useState(false);
+
+      useEffect(() => {
+        if (!user?.username) { window.location.hash = '#/setup-username'; }
+      }, [user]);
+
+      const handleFieldUpdate = useCallback((updates) => {
+        setPreviewOverrides(prev => ({ ...prev, ...updates }));
+      }, []);
+
+      const handleSaveAll = async () => {
+        setSaving(true);
+        try {
+          const payload = {
+            displayName: (previewOverrides.displayName ?? user.displayName ?? '').trim() || undefined,
+            bio: (previewOverrides.bio ?? user.bio ?? '').trim(),
+            theme: previewOverrides.theme ?? user.theme ?? 'default',
+            footer: (previewOverrides.footer ?? user.footer ?? '').trim(),
+          };
+          if (previewOverrides.image !== undefined) payload.image = previewOverrides.image.trim();
+          await apiFetch('/me', { method: 'PUT', body: JSON.stringify(payload) });
+          await refreshUser();
+          setPreviewOverrides({});
+          toast('프로필이 저장되었습니다!', 'success');
+        } catch (err) { toast(err.message, 'error'); }
+        finally { setSaving(false); }
+      };
+
+      if (!user?.username) return <FullPageSpinner />;
+
+      const initials = ((user.displayName || user.username || '?')[0] || '?').toUpperCase();
+      const mergedUser = { ...user, ...previewOverrides };
+
+      return (
+        <Box sx={{ minHeight: '100vh', bgcolor: '#F8F9FE' }}>
+          {/* Header */}
+          <AppBar position="sticky" elevation={0} sx={{ bgcolor: 'white', color: 'text.primary', borderBottom: '1px solid #E8E8F4' }}>
+            <Toolbar sx={{ justifyContent: 'space-between', maxWidth: 1200, width: '100%', mx: 'auto' }}>
+              <Typography variant="h6" fontWeight="bold" sx={{ color: '#7C83ED' }}>링크북</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Button variant={showAnalytics ? 'contained' : 'text'} size="small"
+                  startIcon={<Icon fontSize="small">bar_chart</Icon>}
+                  onClick={() => setShowAnalytics(prev => !prev)}>
+                  분석
+                </Button>
+                <Typography variant="body2" component="a" href={`/${user.username}`} target="_blank" rel="noopener noreferrer"
+                  sx={{ color: 'primary.main', fontWeight: 500, textDecoration: 'none', display: { xs: 'none', sm: 'block' } }}>
+                  /{user.username}
+                </Typography>
+                <Avatar src={user.image || undefined} sx={{ width: 32, height: 32, bgcolor: '#7C83ED', fontSize: '0.875rem' }}>
+                  {!user.image && initials}
+                </Avatar>
+                <Button variant="text" size="small" onClick={logout} sx={{ color: 'text.secondary' }}>로그아웃</Button>
+              </Box>
+            </Toolbar>
+          </AppBar>
+
+          {/* Main */}
+          <Box sx={{ maxWidth: 1200, mx: 'auto', px: { xs: 2, sm: 3 }, py: 3 }}>
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, gap: 4 }}>
+              {/* Left Panel: Scrollable sections */}
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Stack spacing={3}>
+                  {/* Analytics Panel (collapsible, inside left panel) */}
+                  {showAnalytics && (
+                    <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+                      <CardContent>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                          <Typography variant="subtitle1" fontWeight="bold">분석</Typography>
+                          <IconButton size="small" onClick={() => setShowAnalytics(false)}>
+                            <Icon fontSize="small">close</Icon>
+                          </IconButton>
+                        </Box>
+                        <AnalyticsTab />
+                      </CardContent>
+                    </Card>
+                  )}
+                  <ProfileSection user={mergedUser} onUpdate={handleFieldUpdate} onImageUploaded={(url) => { refreshUser(); }} />
+                  <ThemeSection user={mergedUser} onUpdate={handleFieldUpdate} />
+                  <Card variant="outlined" sx={{ border: '1px solid #E8E8F4' }}>
+                    <CardContent>
+                      <Typography variant="subtitle1" fontWeight="bold" sx={{ mb: 2 }}>링크</Typography>
+                      {!linksLoaded
+                        ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={48} sx={{ color: '#7C83ED' }} /></Box>
+                        : <LinksTab links={links} setLinks={setLinks} />
+                      }
+                    </CardContent>
+                  </Card>
+                  <FooterSection user={mergedUser} onUpdate={handleFieldUpdate} />
+                  <Button variant="contained" fullWidth size="large" onClick={handleSaveAll} disabled={saving}
+                    sx={{ background: 'linear-gradient(135deg, #7C83ED 0%, #A5ABF5 100%)', '&:hover': { background: 'linear-gradient(135deg, #6B72DC 0%, #9299E8 100%)' } }}
+                    startIcon={saving ? <CircularProgress size={18} color="inherit" /> : <Icon>save</Icon>}>
+                    변경사항 저장
+                  </Button>
+                </Stack>
+              </Box>
+
+              {/* Right Panel: Preview + Share/QR (fixed floating) */}
+              <Box sx={{ display: { xs: 'none', lg: 'block' }, width: 310, flexShrink: 0 }}>
+                <Box sx={{ position: 'fixed', top: 80 }}>
+                  <LivePreview user={user} links={links} previewOverrides={previewOverrides} />
+                  <Box sx={{ mt: 2, width: 280 }}>
+                    <ShareAndQRSection username={user.username} />
+                  </Box>
+                </Box>
+              </Box>
+            </Box>
+          </Box>
+        </Box>
+      );
+    }
+
+    // ========================================
+    // 16. Public Profile Page
+    // ========================================
+    function PublicProfilePage({ username }) {
+      const [profile, setProfile] = useState(null);
+      const [loading, setLoading] = useState(true);
+      const [notFound, setNotFound] = useState(false);
+
+      useEffect(() => {
+        apiFetch(`/profile/${username}`)
+          .then(setProfile)
+          .catch(() => setNotFound(true))
+          .finally(() => setLoading(false));
+      }, [username]);
+
+      const handleLinkClick = (link) => {
+        apiFetch(`/links/${link.id}/click`, { method: 'POST' }).catch(() => {});
+        window.open(link.url, '_blank');
+      };
+
+      if (loading) return <FullPageSpinner />;
+
+      if (notFound || !profile) {
+        return (
+          <Box sx={{ minHeight: '100vh', background: 'linear-gradient(135deg, #F8F9FE, #F0F0FA)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Box sx={{ textAlign: 'center' }}>
+              <Typography variant="h1" sx={{ fontSize: '6rem', fontWeight: 'bold', color: '#C5C8F0', mb: 2 }}>404</Typography>
+              <Typography variant="h6" color="text.secondary" sx={{ mb: 3 }}>프로필을 찾을 수 없습니다</Typography>
+              <Button variant="text" href="/" sx={{ color: '#7C83ED' }}>링크북으로 이동</Button>
+            </Box>
+          </Box>
+        );
+      }
+
+      const pt = PROFILE_THEMES[profile.theme] || PROFILE_THEMES.default;
+      const activeLinks = (profile.links || []).filter(l => l.active !== false);
+      const initials = ((profile.displayName || profile.username || '?')[0] || '?').toUpperCase();
+
+      return (
+        <Box sx={{ minHeight: '100vh', background: pt.bg, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <Box sx={{ width: '100%', maxWidth: 448, mx: 'auto', px: 2, py: 6, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <Avatar src={profile.image || undefined}
+              sx={{ width: 96, height: 96, bgcolor: pt.accent, fontSize: '2rem', border: '3px solid rgba(255,255,255,0.3)' }}>
+              {!profile.image && initials}
+            </Avatar>
+            <Typography variant="h5" fontWeight="bold" sx={{ mt: 2, color: pt.text }}>
+              {profile.displayName || profile.username}
+            </Typography>
+            {profile.bio && (
+              <Typography variant="body2" sx={{ mt: 1, textAlign: 'center', opacity: 0.8, maxWidth: 320, color: pt.text }}>
+                {profile.bio}
+              </Typography>
+            )}
+            <Box sx={{ width: '100%', mt: 4 }}>
+              <Stack spacing={1.5}>
+                {activeLinks.map(link => (
+                  <Button
+                    key={link.id}
+                    fullWidth
+                    onClick={() => handleLinkClick(link)}
+                    sx={{
+                      py: 1.5, px: 3, borderRadius: 6,
+                      bgcolor: pt.button.bg, color: pt.button.color,
+                      border: pt.button.border,
+                      backdropFilter: 'blur(8px)',
+                      fontWeight: 500, fontSize: '0.95rem',
+                      transition: 'all 0.2s',
+                      '&:hover': { bgcolor: pt.button.hover, transform: 'scale(1.02)' },
+                      '&:active': { transform: 'scale(0.98)' },
+                    }}
+                  >
+                    {link.title}
+                  </Button>
+                ))}
+              </Stack>
+            </Box>
+
+            <Typography variant="caption" sx={{ mt: 6, opacity: 0.4, color: pt.text }}>
+              {profile.footer || 'Powered by 링크북'}
+            </Typography>
+          </Box>
+        </Box>
+      );
+    }
+
+    // ========================================
+    // 17. App Router
+    // ========================================
+    function AppRouter() {
+      const { session, user, loadingUser } = useAuth();
+      const [hash, setHash] = useState(window.location.hash);
+
+      useEffect(() => {
+        const onHashChange = () => setHash(window.location.hash);
+        window.addEventListener('hashchange', onHashChange);
+        return () => window.removeEventListener('hashchange', onHashChange);
+      }, []);
+
+      const pathname = window.location.pathname;
+      if (pathname !== '/' && pathname !== '/index.html') {
+        const profileUsername = pathname.replace(/^\//, '').replace(/\/$/, '');
+        if (profileUsername) return <PublicProfilePage username={profileUsername} />;
+      }
+
+      // Wait for Supabase to determine auth state (handles OAuth callback)
+      if (session === undefined) return <FullPageSpinner />;
+      if (loadingUser && session !== null) return <FullPageSpinner />;
+
+      const route = hash || '';
+
+      if (!route || route === '#' || route === '#/') {
+        window.location.hash = session ? '#/dashboard' : '#/login';
+        return <FullPageSpinner />;
+      }
+
+      if (route === '#/login') {
+        if (session && !loadingUser) { window.location.hash = '#/dashboard'; return <FullPageSpinner />; }
+        return <LoginPage />;
+      }
+      if (route === '#/signup') {
+        if (session && !loadingUser) { window.location.hash = '#/dashboard'; return <FullPageSpinner />; }
+        return <SignupPage />;
+      }
+
+      if (!session) { window.location.hash = '#/login'; return <FullPageSpinner />; }
+
+      if (route === '#/setup-username') return <SetupUsernamePage />;
+      if (route === '#/dashboard') {
+        if (!loadingUser && user && !user.username) { window.location.hash = '#/setup-username'; return <FullPageSpinner />; }
+        if (loadingUser) return <FullPageSpinner />;
+        return <DashboardPage />;
+      }
+
+      window.location.hash = session ? '#/dashboard' : '#/login';
+      return <FullPageSpinner />;
+    }
+
+    // ========================================
+    // 18. App with MUI ThemeProvider
+    // ========================================
+    function App() {
+      const [supabaseClient, setSupabaseClient] = useState(null);
+      const [initError, setInitError] = useState(null);
+
+      useEffect(() => {
+        // Use server-injected config first, fall back to API fetch
+        const config = window.__SUPABASE_CONFIG__;
+        if (config) {
+          const client = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
+          _supabaseClient = client;
+          setSupabaseClient(client);
+        } else {
+          fetch(`${API_BASE_URL}/config`)
+            .then(res => { if (!res.ok) throw new Error('설정을 불러오는데 실패했습니다'); return res.json(); })
+            .then(c => {
+              const client = window.supabase.createClient(c.supabaseUrl, c.supabaseAnonKey);
+              _supabaseClient = client;
+              setSupabaseClient(client);
+            })
+            .catch(err => { console.error('Init error:', err); setInitError(err.message); });
+        }
+      }, []);
+
+      if (initError) {
+        return (
+          <ThemeProvider theme={muiTheme}>
+            <CssBaseline />
+            <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2, bgcolor: '#F8F9FE' }}>
+              <Paper elevation={0} sx={{ maxWidth: 400, width: '100%', p: 4, textAlign: 'center', borderRadius: 4, boxShadow: '0 4px 24px rgba(124,131,237,0.1)' }}>
+                <Icon sx={{ fontSize: 48, color: '#F87171', mb: 2 }}>warning</Icon>
+                <Typography variant="h6" fontWeight="bold" gutterBottom>연결 오류</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{initError}</Typography>
+                <Button variant="contained" onClick={() => window.location.reload()}
+                  sx={{ background: 'linear-gradient(135deg, #7C83ED 0%, #A5ABF5 100%)' }}>
+                  다시 시도
+                </Button>
+              </Paper>
+            </Box>
+          </ThemeProvider>
+        );
+      }
+
+      if (!supabaseClient) {
+        return (
+          <ThemeProvider theme={muiTheme}>
+            <CssBaseline />
+            <FullPageSpinner />
+          </ThemeProvider>
+        );
+      }
+
+      return (
+        <ThemeProvider theme={muiTheme}>
+          <CssBaseline />
+          <AuthProvider supabase={supabaseClient}>
+            <ToastProvider>
+              <AppRouter />
+            </ToastProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      );
+    }
+
+    // ========================================
+    // 19. Render
+    // ========================================
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

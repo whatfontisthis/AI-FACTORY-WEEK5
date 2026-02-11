@@ -1,0 +1,34 @@
+{
+  "name": "sweet-potato-talk",
+  "version": "1.0.0",
+  "description": "고구마톡 - Real-time messaging app",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio",
+    "generate-vapid": "node -e \"const webpush = require('web-push'); const keys = webpush.generateVAPIDKeys(); console.log('VAPID_PUBLIC_KEY=' + keys.publicKey); console.log('VAPID_PRIVATE_KEY=' + keys.privateKey);\""
+  },
+  "keywords": [
+    "chat",
+    "real-time",
+    "messaging"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.95.3",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^17.2.4",
+    "drizzle-orm": "^0.45.1",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.0.2",
+    "pg": "^8.18.0",
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.9"
+  }
+}
